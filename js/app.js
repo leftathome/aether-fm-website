@@ -22,40 +22,76 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function initializePlayer() {
+    console.log('Initializing audio player with URL:', STREAM_URL);
     audioPlayer = new Audio(STREAM_URL);
     audioPlayer.preload = 'none';
 
+    audioPlayer.addEventListener('loadstart', function() {
+        console.log('Audio: Loading started');
+    });
+
+    audioPlayer.addEventListener('canplay', function() {
+        console.log('Audio: Can play');
+    });
+
     audioPlayer.addEventListener('playing', function() {
+        console.log('Audio: Now playing');
         isPlaying = true;
         updatePlayButton();
     });
 
     audioPlayer.addEventListener('pause', function() {
+        console.log('Audio: Paused');
         isPlaying = false;
         updatePlayButton();
     });
 
     audioPlayer.addEventListener('error', function(e) {
         console.error('Audio error:', e);
-        alert('Unable to connect to stream. Please try again later.');
+        console.error('Error details:', {
+            code: audioPlayer.error?.code,
+            message: audioPlayer.error?.message
+        });
+        const errorMessages = {
+            1: 'Stream loading aborted',
+            2: 'Network error while loading stream',
+            3: 'Stream decoding failed',
+            4: 'Stream format not supported'
+        };
+        const msg = errorMessages[audioPlayer.error?.code] || 'Unknown error';
+        alert(`Unable to play stream: ${msg}`);
     });
 }
 
 function togglePlayback() {
-    if (!audioPlayer) return;
+    console.log('Toggle playback clicked. Current state:', isPlaying ? 'playing' : 'stopped');
+
+    if (!audioPlayer) {
+        console.error('Audio player not initialized');
+        return;
+    }
 
     if (isPlaying) {
+        console.log('Pausing playback');
         audioPlayer.pause();
     } else {
+        console.log('Starting playback');
+        const btn = document.getElementById('listen-btn');
+        btn.disabled = true;
+        btn.textContent = 'Connecting...';
+
         audioPlayer.play().catch(err => {
             console.error('Playback error:', err);
-            alert('Unable to start playback. Please check your browser settings.');
+            btn.disabled = false;
+            btn.textContent = 'Start Listening';
+            alert(`Unable to start playback: ${err.message}\n\nTry clicking the button again.`);
         });
     }
 }
 
 function updatePlayButton() {
     const btn = document.getElementById('listen-btn');
+    btn.disabled = false;
     btn.textContent = isPlaying ? 'Stop Listening' : 'Start Listening';
     btn.classList.toggle('playing', isPlaying);
 }
