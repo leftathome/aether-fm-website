@@ -100,21 +100,52 @@ async function fetchNowPlaying() {
     try {
         const response = await fetch(`${API_BASE}/station-info`);
         if (!response.ok) {
-            throw new Error('Failed to fetch now playing');
+            throw new Error('Failed to fetch station info');
         }
 
         const data = await response.json();
-        const nowPlayingEl = document.querySelector('.now-playing');
+        console.log('Station info:', data);
 
-        if (data.current_track && data.current_track.title) {
-            const track = data.current_track;
-            nowPlayingEl.textContent = `Now Playing: ${track.artist} - ${track.title}`;
-        } else {
-            nowPlayingEl.textContent = 'Now Playing: Aether FM';
+        // Update fictional date
+        const dateEl = document.getElementById('fictional-date');
+        if (dateEl && data.fictional_date) {
+            dateEl.textContent = data.fictional_date;
+        }
+
+        // Update DJ name
+        const djEl = document.getElementById('dj-name');
+        if (djEl && data.dj_name) {
+            djEl.textContent = data.dj_name;
+        }
+
+        // Update show name
+        const showEl = document.getElementById('show-name');
+        if (showEl && data.show_name) {
+            showEl.textContent = data.show_name;
+        }
+
+        // Update time slot
+        const timeSlotEl = document.getElementById('time-slot');
+        if (timeSlotEl && data.time_slot) {
+            timeSlotEl.textContent = `(${data.time_slot})`;
+        }
+
+        // Update now playing track
+        const trackEl = document.getElementById('track-info');
+        if (trackEl) {
+            if (data.current_track && data.current_track.title) {
+                const track = data.current_track;
+                trackEl.textContent = `${track.artist} - ${track.title}`;
+            } else {
+                trackEl.textContent = 'Aether FM - 1990s Alternative Radio';
+            }
         }
     } catch (error) {
-        console.error('Error fetching now playing:', error);
-        document.querySelector('.now-playing').textContent = 'Now Playing: Aether FM';
+        console.error('Error fetching station info:', error);
+        const trackEl = document.getElementById('track-info');
+        if (trackEl) {
+            trackEl.textContent = 'Unable to load station info';
+        }
     }
 }
 

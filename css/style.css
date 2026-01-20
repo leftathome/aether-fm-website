@@ -173,16 +173,83 @@ header {
     background: var(--light-bg);
     padding: 3rem;
     border-radius: 12px;
-    max-width: 600px;
+    max-width: 700px;
     margin: 0 auto;
     border: 1px solid var(--primary-color);
 }
 
-.now-playing {
-    font-size: 1.2rem;
-    color: var(--accent);
+/* Station Info Section */
+.station-info {
+    background: rgba(0, 0, 0, 0.3);
+    padding: 1.5rem;
+    border-radius: 8px;
     margin-bottom: 2rem;
+    border-left: 4px solid var(--accent);
+}
+
+.fictional-date,
+.dj-info,
+.show-info {
+    margin-bottom: 0.8rem;
+    font-size: 1rem;
+}
+
+.show-info {
+    margin-bottom: 0;
+}
+
+.station-info .label {
+    color: var(--text-secondary);
+    margin-right: 0.5rem;
+    font-size: 0.9rem;
+}
+
+#fictional-date {
+    color: var(--primary-color);
     font-weight: 600;
+    font-size: 1.1rem;
+}
+
+#dj-name {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 1.2rem;
+}
+
+#show-name {
+    color: var(--text-primary);
+    font-style: italic;
+}
+
+#time-slot {
+    color: var(--text-secondary);
+    margin-left: 0.5rem;
+    font-size: 0.9rem;
+}
+
+/* Now Playing Section */
+.now-playing-section {
+    background: rgba(233, 30, 99, 0.1);
+    padding: 1.5rem;
+    border-radius: 8px;
+    margin-bottom: 2rem;
+    border: 1px solid var(--primary-color);
+}
+
+.now-playing-label {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+}
+
+.track-info {
+    font-size: 1.3rem;
+    color: var(--text-primary);
+    font-weight: 600;
+    margin: 0;
+    line-height: 1.5;
 }
 
 .controls {

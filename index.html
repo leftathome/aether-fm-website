@@ -66,7 +66,26 @@
 
             <section class="cta">
                 <div class="player-preview">
-                    <p class="now-playing">Now Playing: Loading...</p>
+                    <div class="station-info">
+                        <div class="fictional-date">
+                            <span class="label">Broadcasting from:</span>
+                            <span id="fictional-date">Loading...</span>
+                        </div>
+                        <div class="dj-info">
+                            <span class="label">On Air:</span>
+                            <span id="dj-name">Loading...</span>
+                        </div>
+                        <div class="show-info">
+                            <span id="show-name"></span>
+                            <span id="time-slot"></span>
+                        </div>
+                    </div>
+
+                    <div class="now-playing-section">
+                        <p class="now-playing-label">Now Playing</p>
+                        <p id="track-info" class="track-info">Connecting to stream...</p>
+                    </div>
+
                     <div class="controls">
                         <button id="listen-btn" class="btn-primary">Start Listening</button>
                         <button id="login-btn" class="btn-secondary">Sign In with GitHub</button>
