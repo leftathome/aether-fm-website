@@ -16,6 +16,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Set up event listeners
     document.getElementById('listen-btn').addEventListener('click', togglePlayback);
     document.getElementById('login-btn').addEventListener('click', loginWithGitHub);
+    document.getElementById('logout-btn').addEventListener('click', logout);
+    document.getElementById('profile-btn').addEventListener('click', goToProfile);
 
     // Update now playing every 30 seconds
     setInterval(fetchNowPlaying, 30000);
@@ -184,16 +186,56 @@ async function checkAuthStatus() {
 
 function updateAuthUI(isAuthenticated, user = null) {
     const loginBtn = document.getElementById('login-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const profileBtn = document.getElementById('profile-btn');
+    const authInfo = document.getElementById('auth-info');
 
     if (isAuthenticated && user) {
-        loginBtn.textContent = `Welcome, ${user.username || user.email}`;
-        loginBtn.disabled = true;
-        loginBtn.style.cursor = 'default';
+        // Hide login button, show logout and profile
+        loginBtn.style.display = 'none';
+        logoutBtn.style.display = 'inline-block';
+        profileBtn.style.display = 'inline-block';
+
+        // Update info text
+        const username = user.username || user.email.split('@')[0];
+        authInfo.textContent = `Welcome back, ${username}! You're listening with personalized story progression.`;
     } else {
-        loginBtn.textContent = 'Sign In with GitHub';
-        loginBtn.disabled = false;
-        loginBtn.style.cursor = 'pointer';
+        // Show login button, hide logout and profile
+        loginBtn.style.display = 'inline-block';
+        logoutBtn.style.display = 'none';
+        profileBtn.style.display = 'none';
+
+        // Reset info text
+        authInfo.textContent = 'Sign in to unlock your personal story progression and track what you\'ve heard.';
     }
+}
+
+function logout() {
+    console.log('Logging out');
+
+    // Clear token
+    localStorage.removeItem('aether_token');
+
+    // Update UI immediately
+    updateAuthUI(false);
+
+    // Optionally call logout endpoint to invalidate server-side session
+    const token = localStorage.getItem('aether_token');
+    if (token) {
+        fetch(`${API_BASE}/auth/logout`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        }).catch(err => console.error('Logout API error:', err));
+    }
+
+    // Reload page to reset state
+    setTimeout(() => window.location.reload(), 500);
+}
+
+function goToProfile() {
+    window.location.href = '/profile.html';
 }
 
 // Handle OAuth callback (check URL params for token)

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Profile - Aether FM</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <h1><a href="/" style="text-decoration: none; color: inherit;">AETHER FM</a></h1>
+                <p class="tagline">Your Story. Your Station.</p>
+            </div>
+        </header>
+
+        <main>
+            <section class="profile-section">
+                <h2>My Profile</h2>
+
+                <div class="profile-card">
+                    <div class="profile-header">
+                        <img id="avatar" src="" alt="Profile avatar" class="avatar">
+                        <div class="profile-info">
+                            <h3 id="display-name">Loading...</h3>
+                            <p id="email" class="email"></p>
+                            <p id="provider" class="provider"></p>
+                        </div>
+                    </div>
+
+                    <div class="profile-stats">
+                        <div class="stat">
+                            <span class="stat-label">Member Since</span>
+                            <span id="member-since" class="stat-value">-</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Last Login</span>
+                            <span id="last-login" class="stat-value">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="progression-card">
+                    <h3>Story Progression</h3>
+                    <p class="coming-soon">Story progression tracking coming soon! Once implemented, you'll see:</p>
+                    <ul class="feature-list">
+                        <li>Scenes you've heard and when</li>
+                        <li>Unlocked alternative hours and DJ banter</li>
+                        <li>Your current position in story arcs</li>
+                        <li>Content you've unlocked through listening</li>
+                    </ul>
+                </div>
+
+                <div class="actions-card">
+                    <h3>Account Actions</h3>
+                    <div class="action-buttons">
+                        <button id="back-btn" class="btn-primary">Back to Player</button>
+                        <button id="logout-btn" class="btn-secondary">Logout</button>
+                        <button id="forget-me-btn" class="btn-danger">Forget Me (Delete Account)</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>&copy; 2026 Aether FM. A passion project exploring interactive storytelling through music.</p>
+            <p>
+                <a href="https://github.com/yourusername/aether-fm">GitHub</a> |
+                <a href="/">Home</a> |
+                <a href="#privacy">Privacy</a>
+            </p>
+        </footer>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="forget-me-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3>Delete Account?</h3>
+            <p>This will permanently delete your account and all associated data, including:</p>
+            <ul>
+                <li>Your profile information</li>
+                <li>Story progression and unlocked content</li>
+                <li>Listening history</li>
+            </ul>
+            <p><strong>This action cannot be undone.</strong></p>
+            <div class="modal-actions">
+                <button id="confirm-forget-btn" class="btn-danger">Yes, Delete My Account</button>
+                <button id="cancel-forget-btn" class="btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/profile.js"></script>
+</body>
+</html>
