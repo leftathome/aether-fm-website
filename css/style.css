@@ -75,6 +75,63 @@ header {
     line-height: 1.8;
 }
 
+/* Disclaimer Section */
+.disclaimer {
+    background: #2a1a1a;
+    border: 2px solid #ff9800;
+    border-radius: 8px;
+    padding: 2rem;
+    margin: 3rem 0;
+    max-width: 900px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.disclaimer h3 {
+    color: #ff9800;
+    margin-bottom: 1rem;
+    font-size: 1.5rem;
+}
+
+.disclaimer p {
+    color: var(--text-secondary);
+    margin-bottom: 1rem;
+    line-height: 1.7;
+}
+
+.disclaimer strong {
+    color: var(--text-primary);
+}
+
+.disclaimer details {
+    margin-top: 1rem;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 1rem;
+    border-radius: 6px;
+}
+
+.disclaimer summary {
+    color: #ff9800;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.5rem 0;
+}
+
+.disclaimer summary:hover {
+    color: #ffb74d;
+}
+
+.disclaimer ul {
+    margin-top: 1rem;
+    margin-left: 1.5rem;
+    color: var(--text-secondary);
+}
+
+.disclaimer li {
+    margin-bottom: 0.8rem;
+    line-height: 1.6;
+}
+
 /* Features */
 .features {
     display: grid;
