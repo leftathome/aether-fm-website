@@ -20,19 +20,11 @@ function setupEventListeners() {
 }
 
 async function checkAuth() {
-    const token = localStorage.getItem('aether_token');
-
-    if (!token) {
-        // Not logged in, redirect to home
-        window.location.href = '/?message=login_required';
-        return;
-    }
-
+    // The session lives in an httpOnly cookie; ask the API who we are. If the
+    // cookie is missing or expired the API returns 401 and we bounce home.
     try {
         const response = await fetch(`${API_BASE}/auth/me`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
+            credentials: 'include'
         });
 
         if (!response.ok) {
@@ -44,7 +36,6 @@ async function checkAuth() {
         displayUserInfo(user);
     } catch (error) {
         console.error('Auth check error:', error);
-        localStorage.removeItem('aether_token');
         window.location.href = '/?message=session_expired';
     }
 }
@@ -88,23 +79,16 @@ function displayUserInfo(user) {
 function logout() {
     console.log('Logging out');
 
-    const token = localStorage.getItem('aether_token');
-
-    // Clear token
-    localStorage.removeItem('aether_token');
-
-    // Call logout endpoint
-    if (token) {
-        fetch(`${API_BASE}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        }).catch(err => console.error('Logout API error:', err));
-    }
-
-    // Redirect to home
-    window.location.href = '/?message=logged_out';
+    // Revoke the server-side session, then redirect home. The cookie is sent
+    // automatically and cleared by the server response.
+    fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include'
+    })
+        .catch(err => console.error('Logout API error:', err))
+        .finally(() => {
+            window.location.href = '/?message=logged_out';
+        });
 }
 
 function showForgetMeModal() {
@@ -116,27 +100,15 @@ function hideForgetMeModal() {
 }
 
 async function confirmForgetMe() {
-    const token = localStorage.getItem('aether_token');
-
-    if (!token) {
-        window.location.href = '/';
-        return;
-    }
-
     try {
         const response = await fetch(`${API_BASE}/auth/forget-me`, {
             method: 'DELETE',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
+            credentials: 'include'
         });
 
         if (!response.ok) {
             throw new Error('Failed to delete account');
         }
-
-        // Clear token
-        localStorage.removeItem('aether_token');
 
         // Redirect to home with success message
         window.location.href = '/?message=account_deleted';
