@@ -157,25 +157,18 @@ function loginWithGitHub() {
 }
 
 async function checkAuthStatus() {
-    const token = localStorage.getItem('aether_token');
-    if (!token) {
-        updateAuthUI(false);
-        return;
-    }
-
+    // Auth is carried by an httpOnly session cookie (BFF pattern); JavaScript
+    // never sees the credential. We just ask the API who we are, sending the
+    // cookie via credentials: 'include'.
     try {
         const response = await fetch(`${API_BASE}/auth/me`, {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
+            credentials: 'include'
         });
 
         if (response.ok) {
             const user = await response.json();
             updateAuthUI(true, user);
         } else {
-            // Token invalid, clear it
-            localStorage.removeItem('aether_token');
             updateAuthUI(false);
         }
     } catch (error) {
@@ -213,42 +206,33 @@ function updateAuthUI(isAuthenticated, user = null) {
 function logout() {
     console.log('Logging out');
 
-    // Clear token
-    localStorage.removeItem('aether_token');
-
-    // Update UI immediately
-    updateAuthUI(false);
-
-    // Optionally call logout endpoint to invalidate server-side session
-    const token = localStorage.getItem('aether_token');
-    if (token) {
-        fetch(`${API_BASE}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        }).catch(err => console.error('Logout API error:', err));
-    }
-
-    // Reload page to reset state
-    setTimeout(() => window.location.reload(), 500);
+    // Revoke the server-side session first (the cookie is sent automatically),
+    // then reset the UI and reload. The server clears the cookie in its response.
+    fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include'
+    })
+        .catch(err => console.error('Logout API error:', err))
+        .finally(() => {
+            updateAuthUI(false);
+            window.location.reload();
+        });
 }
 
 function goToProfile() {
     window.location.href = '/profile.html';
 }
 
-// Handle OAuth callback (check URL params for token)
-function handleOAuthCallback() {
+// After the OAuth callback the API has already set the httpOnly session cookie
+// and redirected here with a clean URL, so there is no token to read from the
+// query string. If a legacy ?token= is present (old links/bookmarks), strip it
+// from the URL without storing it - tokens must never live in the URL or in
+// localStorage (R3 / aether-fm-zgg4).
+function stripLegacyTokenParam() {
     const urlParams = new URLSearchParams(window.location.search);
-    const token = urlParams.get('token');
-
-    if (token) {
-        localStorage.setItem('aether_token', token);
-        // Remove token from URL
+    if (urlParams.has('token')) {
         window.history.replaceState({}, document.title, window.location.pathname);
-        checkAuthStatus();
     }
 }
 
-handleOAuthCallback();
+stripLegacyTokenParam();
