@@ -132,12 +132,16 @@ async function fetchNowPlaying() {
             timeSlotEl.textContent = `(${data.time_slot})`;
         }
 
-        // Update now playing track
+        // Update now playing track. The API currently sends a flat
+        // "current_song" string ("Artist - Title"); current_track is the
+        // structured shape a future API version may send.
         const trackEl = document.getElementById('track-info');
         if (trackEl) {
             if (data.current_track && data.current_track.title) {
                 const track = data.current_track;
                 trackEl.textContent = `${track.artist} - ${track.title}`;
+            } else if (data.current_song) {
+                trackEl.textContent = data.current_song;
             } else {
                 trackEl.textContent = 'Aether FM - 1990s Alternative Radio';
             }
