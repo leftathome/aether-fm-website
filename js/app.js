@@ -1,11 +1,24 @@
 // Aether FM - Client-side JavaScript
+//
+// Playback (aether-fm-j4ds): HLS-first, three-rung engine ladder.
+//   1. hls.js (vendored, MSE)      - Chrome/Firefox/Edge
+//   2. native HLS (audio.src)      - Safari/iOS
+//   3. Icecast MP3 (legacy mount)  - last resort only
+// Anonymous listeners play the public shared bed; authenticated listeners play
+// their personalised per-session manifest. Spec:
+// docs/superpowers/specs/2026-07-04-hls-website-player-design.md (parent repo).
 
 const API_BASE = 'https://api.radioaether.org';
-const STREAM_URL = 'https://stream.radioaether.org/aether.mp3';
+const STREAM_URL = 'https://stream.radioaether.org/aether.mp3';           // MP3 last-resort fallback
+const HLS_SESSION_URL = `${API_BASE}/session/me/playlist.m3u8`;           // authenticated
+const HLS_BED_URL = 'https://stream.radioaether.org/segments/bed.m3u8';   // anonymous
 
 // Audio player
 let audioPlayer = null;
+let hls = null;               // hls.js instance when the MSE path is active
 let isPlaying = false;
+let isAuthenticated = false;  // set by checkAuthStatus before playback starts
+let playbackMode = 'hls';     // 'hls' | 'mp3'
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
@@ -23,9 +36,12 @@ document.addEventListener('DOMContentLoaded', function() {
     setInterval(fetchNowPlaying, 30000);
 });
 
+function manifestUrl() {
+    return isAuthenticated ? HLS_SESSION_URL : HLS_BED_URL;
+}
+
 function initializePlayer() {
-    console.log('Initializing audio player with URL:', STREAM_URL);
-    audioPlayer = new Audio(STREAM_URL);
+    audioPlayer = new Audio();
     audioPlayer.preload = 'none';
 
     audioPlayer.addEventListener('loadstart', function() {
@@ -48,21 +64,114 @@ function initializePlayer() {
         updatePlayButton();
     });
 
-    audioPlayer.addEventListener('error', function(e) {
-        console.error('Audio error:', e);
-        console.error('Error details:', {
+    // Element-level error diagnostics: once in MP3-fallback (or native-HLS)
+    // mode this is the only error surface - hls.js is not in the loop there.
+    audioPlayer.addEventListener('error', function() {
+        console.error('Audio element error:', {
+            mode: playbackMode,
             code: audioPlayer.error?.code,
             message: audioPlayer.error?.message
         });
-        const errorMessages = {
-            1: 'Stream loading aborted',
-            2: 'Network error while loading stream',
-            3: 'Stream decoding failed',
-            4: 'Stream format not supported'
-        };
-        const msg = errorMessages[audioPlayer.error?.code] || 'Unknown error';
-        alert(`Unable to play stream: ${msg}`);
     });
+}
+
+// startPlayback wires the right engine for the current auth state and plays.
+function startPlayback() {
+    const url = manifestUrl();
+    if (window.Hls && Hls.isSupported()) {
+        startHlsJs(url);
+    } else if (audioPlayer.canPlayType('application/vnd.apple.mpegurl')) {
+        console.log('HLS: native playback', url);
+        playbackMode = 'hls';
+        audioPlayer.src = url;
+        playCurrent();
+    } else {
+        fallbackToMp3('no HLS support');
+    }
+}
+
+function startHlsJs(url) {
+    stopEngine();
+    playbackMode = 'hls';
+    console.log('HLS: hls.js playback', url);
+    hls = new Hls({
+        // Credentials ONLY for the api host (spec section 3a): the public bed
+        // host answers with Access-Control-Allow-Origin:* and browsers reject
+        // credentialed fetches there.
+        xhrSetup: (xhr, requestUrl) => {
+            xhr.withCredentials = requestUrl.startsWith(API_BASE);
+        },
+    });
+    hls.on(Hls.Events.ERROR, onHlsError);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => playCurrent());
+    if (window.AetherBeacon && isAuthenticated) {
+        AetherBeacon.attach(hls, Hls);
+    }
+    hls.loadSource(url);
+    hls.attachMedia(audioPlayer);
+}
+
+// isPlaylistLoadFailure: manifest OR level details. In hls.js 1.5.x the initial
+// load fails as MANIFEST_LOAD_*, but a live stream's ~6s playlist REFRESHES go
+// through the level loader, so a mid-play 401 (the common expired-session
+// shape) surfaces as LEVEL_LOAD_*. Both must downgrade. Safe for an authed
+// listener: bed-host fetches are segments, whose failures are FRAG_* details.
+function isPlaylistLoadFailure(details) {
+    return details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+        details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+        details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
+        details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT;
+}
+
+// onHlsError implements the recovery ladder (spec section 5): non-fatal errors
+// retry inside hls.js; a fatal playlist failure while authenticated downgrades
+// to the anonymous bed (expired session); anything else fatal falls to MP3.
+function onHlsError(_evt, data) {
+    if (!data.fatal) return;
+    console.warn('HLS fatal error:', data.type, data.details);
+    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (isAuthenticated && isPlaylistLoadFailure(data.details)) {
+            console.warn('Session playlist failed; downgrading to anonymous bed');
+            isAuthenticated = false;
+            startHlsJs(HLS_BED_URL);
+            return;
+        }
+        fallbackToMp3(data.details);
+    } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        console.warn('Attempting hls.js media recovery');
+        hls.recoverMediaError();
+    } else {
+        fallbackToMp3(data.details);
+    }
+}
+
+// fallbackToMp3 is the last resort: the legacy Icecast mount, the same player
+// behaviour the site had before HLS. Surfaced in the console and button text.
+function fallbackToMp3(reason) {
+    console.warn(`Falling back to MP3 stream (${reason})`);
+    stopEngine();
+    playbackMode = 'mp3';
+    audioPlayer.src = STREAM_URL;
+    playCurrent();
+}
+
+function playCurrent() {
+    audioPlayer.play().catch(err => {
+        console.error('Playback error:', err);
+        const btn = document.getElementById('listen-btn');
+        btn.disabled = false;
+        btn.textContent = 'Start Listening';
+        alert(`Unable to start playback: ${err.message}\n\nTry clicking the button again.`);
+    });
+}
+
+// stopEngine tears down whichever engine is active without touching UI state.
+function stopEngine() {
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
+    audioPlayer.removeAttribute('src');
 }
 
 function togglePlayback() {
@@ -74,27 +183,26 @@ function togglePlayback() {
     }
 
     if (isPlaying) {
-        console.log('Pausing playback');
+        console.log('Stopping playback');
         audioPlayer.pause();
+        stopEngine();
     } else {
         console.log('Starting playback');
         const btn = document.getElementById('listen-btn');
         btn.disabled = true;
         btn.textContent = 'Connecting...';
-
-        audioPlayer.play().catch(err => {
-            console.error('Playback error:', err);
-            btn.disabled = false;
-            btn.textContent = 'Start Listening';
-            alert(`Unable to start playback: ${err.message}\n\nTry clicking the button again.`);
-        });
+        startPlayback();
     }
 }
 
 function updatePlayButton() {
     const btn = document.getElementById('listen-btn');
     btn.disabled = false;
-    btn.textContent = isPlaying ? 'Stop Listening' : 'Start Listening';
+    if (isPlaying) {
+        btn.textContent = playbackMode === 'mp3' ? 'Stop Listening (MP3)' : 'Stop Listening';
+    } else {
+        btn.textContent = 'Start Listening';
+    }
     btn.classList.toggle('playing', isPlaying);
 }
 
@@ -171,12 +279,15 @@ async function checkAuthStatus() {
 
         if (response.ok) {
             const user = await response.json();
+            isAuthenticated = true;
             updateAuthUI(true, user);
         } else {
+            isAuthenticated = false;
             updateAuthUI(false);
         }
     } catch (error) {
         console.error('Auth check error:', error);
+        isAuthenticated = false;
         updateAuthUI(false);
     }
 }
