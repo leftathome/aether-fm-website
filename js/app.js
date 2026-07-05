@@ -227,6 +227,12 @@ function togglePlayback() {
         console.log('Stopping playback');
         audioPlayer.pause();
         stopEngine();
+        // Flip state here, not in the 'pause' event handler: stopEngine()'s
+        // load() discards the queued pause event (HTML media load algorithm
+        // drops pending media events), so relying on it leaves the button
+        // stuck on "Stop Listening".
+        isPlaying = false;
+        updatePlayButton();
     } else {
         console.log('Starting playback');
         const btn = document.getElementById('listen-btn');
