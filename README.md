@@ -95,7 +95,7 @@ in the parent aether-fm repo):
 | Anonymous HLS plays (Chrome/Firefox) | Start Listening while logged out; console shows `HLS: hls.js playback .../segments/bed.m3u8`; segments load; no MP3 fallback | 2026-07-05 PASS (headless Chrome vs production: bed manifest + 5 segments, playing state, no fallback, no errors) |
 | Authenticated HLS plays | Log in, Start Listening; manifest URL is `/session/me/playlist.m3u8`; bed segments load from stream host, cross-origin | 2026-07-05 pending (needs a real login; verify post-deploy) |
 | Safari native HLS | Start Listening in Safari; no hls.js logs; audio plays via native `audio.src` | 2026-07-05 pending (no Safari in test env) |
-| Icecast restart resilience | `kubectl delete pod -n aether-fm -l app.kubernetes.io/component=icecast` mid-playback; HLS playback unaffected | 2026-07-05 PASS (HLS path does not touch icecast) - re-verify listening |
+| Icecast restart resilience | `kubectl delete pod -n aether-fm -l app.kubernetes.io/component=icecast` mid-playback; HLS playback unaffected | 2026-07-05 PASS (verified listening: pod killed mid-playback, segments kept flowing, no fallback, no fatal errors) |
 | Session expiry downgrade | Expire/delete the session mid-playback; player downgrades to anonymous bed, not MP3 | pending |
 | MP3 fallback | Block `stream.radioaether.org/segments/` (devtools request blocking); button shows `Stop Listening (MP3)` | pending |
 | UI contract | Now-playing/DJ/date populate; login/logout/profile work unchanged | 2026-07-05 PASS (station-info path untouched; verified live) |
