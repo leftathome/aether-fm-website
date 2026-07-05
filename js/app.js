@@ -66,12 +66,22 @@ function initializePlayer() {
 
     // Element-level error diagnostics: once in MP3-fallback (or native-HLS)
     // mode this is the only error surface - hls.js is not in the loop there.
+    // On the native-HLS rung, an error while authenticated is most likely a
+    // rejected session manifest (Safari surfaces the 401 only here), so mirror
+    // the hls.js path's downgrade-to-bed before giving up.
     audioPlayer.addEventListener('error', function() {
         console.error('Audio element error:', {
             mode: playbackMode,
             code: audioPlayer.error?.code,
             message: audioPlayer.error?.message
         });
+        if (playbackMode === 'hls' && !hls && isAuthenticated) {
+            console.warn('Native HLS error while authenticated; downgrading to anonymous bed');
+            isAuthenticated = false;
+            checkAuthStatus();
+            audioPlayer.src = HLS_BED_URL;
+            playCurrent();
+        }
     });
 }
 
@@ -94,12 +104,19 @@ function startHlsJs(url) {
     stopEngine();
     playbackMode = 'hls';
     console.log('HLS: hls.js playback', url);
+    mediaRecoveries = [];
     hls = new Hls({
         // Credentials ONLY for the api host (spec section 3a): the public bed
         // host answers with Access-Control-Allow-Origin:* and browsers reject
-        // credentialed fetches there.
+        // credentialed fetches there. Origin equality (not prefix) so a
+        // hostile manifest URI like api.radioaether.org.evil.example never
+        // gets the cookie.
         xhrSetup: (xhr, requestUrl) => {
-            xhr.withCredentials = requestUrl.startsWith(API_BASE);
+            try {
+                xhr.withCredentials = new URL(requestUrl).origin === API_BASE;
+            } catch {
+                xhr.withCredentials = false;
+            }
         },
     });
     hls.on(Hls.Events.ERROR, onHlsError);
@@ -124,22 +141,43 @@ function isPlaylistLoadFailure(details) {
 }
 
 // onHlsError implements the recovery ladder (spec section 5): non-fatal errors
-// retry inside hls.js; a fatal playlist failure while authenticated downgrades
-// to the anonymous bed (expired session); anything else fatal falls to MP3.
+// retry inside hls.js; a 401/403 playlist failure while authenticated
+// downgrades to the anonymous bed (expired session); anything else fatal falls
+// to MP3. Media errors get the hls.js-sanctioned bounded recovery: one
+// recoverMediaError, then swapAudioCodec + recover, then MP3 - never an
+// unbounded recover loop.
+let mediaRecoveries = [];  // timestamps of recent fatal media recoveries
+
 function onHlsError(_evt, data) {
     if (!data.fatal) return;
     console.warn('HLS fatal error:', data.type, data.details);
     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        if (isAuthenticated && isPlaylistLoadFailure(data.details)) {
-            console.warn('Session playlist failed; downgrading to anonymous bed');
+        const status = data.response && data.response.code;
+        if (isAuthenticated && isPlaylistLoadFailure(data.details) &&
+            (status === 401 || status === 403)) {
+            // Expired/invalid session: the spec says bed, not MP3. Re-check
+            // auth so the login UI resyncs with reality.
+            console.warn('Session playlist rejected; downgrading to anonymous bed');
             isAuthenticated = false;
+            checkAuthStatus();
             startHlsJs(HLS_BED_URL);
             return;
         }
         fallbackToMp3(data.details);
     } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        console.warn('Attempting hls.js media recovery');
-        hls.recoverMediaError();
+        const now = Date.now();
+        mediaRecoveries = mediaRecoveries.filter(t => now - t < 30000);
+        mediaRecoveries.push(now);
+        if (mediaRecoveries.length === 1) {
+            console.warn('Attempting hls.js media recovery');
+            hls.recoverMediaError();
+        } else if (mediaRecoveries.length === 2) {
+            console.warn('Media error persists; swapping audio codec and recovering');
+            hls.swapAudioCodec();
+            hls.recoverMediaError();
+        } else {
+            fallbackToMp3('media error unrecoverable');
+        }
     } else {
         fallbackToMp3(data.details);
     }
@@ -166,12 +204,15 @@ function playCurrent() {
 }
 
 // stopEngine tears down whichever engine is active without touching UI state.
+// The load() after removing src aborts any in-flight media fetch - without it
+// a stopped MP3 listener keeps the Icecast connection open.
 function stopEngine() {
     if (hls) {
         hls.destroy();
         hls = null;
     }
     audioPlayer.removeAttribute('src');
+    audioPlayer.load();
 }
 
 function togglePlayback() {
@@ -292,13 +333,13 @@ async function checkAuthStatus() {
     }
 }
 
-function updateAuthUI(isAuthenticated, user = null) {
+function updateAuthUI(loggedIn, user = null) {
     const loginBtn = document.getElementById('login-btn');
     const logoutBtn = document.getElementById('logout-btn');
     const profileBtn = document.getElementById('profile-btn');
     const authInfo = document.getElementById('auth-info');
 
-    if (isAuthenticated && user) {
+    if (loggedIn && user) {
         // Hide login button, show logout and profile
         loginBtn.style.display = 'none';
         logoutBtn.style.display = 'inline-block';
