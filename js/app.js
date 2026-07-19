@@ -13,12 +13,30 @@ const STREAM_URL = 'https://stream.radioaether.org/aether.mp3';           // MP3
 const HLS_SESSION_URL = `${API_BASE}/session/me/playlist.m3u8`;           // authenticated
 const HLS_BED_URL = 'https://stream.radioaether.org/segments/bed.m3u8';   // anonymous
 
+// Resilience tuning (aether-fm-bst7): a session-manifest playlist load
+// failure gets this many retries, with this backoff, before the player gives
+// up and falls back to the bed; once on the bed/mp3, the climb-back timer
+// re-attempts the session manifest at this interval for as long as the
+// listener is still authenticated and still wants to be listening.
+const SESSION_RETRY_LIMIT = 3;
+const SESSION_RETRY_DELAYS_MS = [2000, 4000, 8000];
+const CLIMB_BACK_INTERVAL_MS = 25000;
+
 // Audio player
 let audioPlayer = null;
 let hls = null;               // hls.js instance when the MSE path is active
 let isPlaying = false;
 let isAuthenticated = false;  // set by checkAuthStatus before playback starts
 let playbackMode = 'hls';     // 'hls' | 'mp3'
+
+// Resilience state (aether-fm-bst7). See handleSessionPlaylistFailure,
+// scheduleClimbBack and attemptClimbBack below for how these are used.
+let sessionRetryCount = 0;    // consecutive session-manifest load failures
+let sessionRetryTimer = null; // pending setTimeout for the next retry
+let climbBackTimer = null;    // setInterval while stranded on bed/mp3
+let climbBackInFlight = false;   // guards against overlapping climb-back attempts
+let wasOnSessionPath = false;    // true once this listen has tried the session manifest
+let userWantsPlayback = false;   // true between "Start Listening" and "Stop Listening"
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
@@ -43,6 +61,13 @@ function manifestUrl() {
 function initializePlayer() {
     audioPlayer = new Audio();
     audioPlayer.preload = 'none';
+
+    // Quality telemetry (aether-fm-pynv) attaches to the <audio> element ONCE
+    // here - it is created once and reused across every engine swap, unlike
+    // the per-hls.js-instance attach() called from startHlsJs below.
+    if (window.AetherQuality) {
+        AetherQuality.attachMedia(audioPlayer);
+    }
 
     audioPlayer.addEventListener('loadstart', function() {
         console.log('Audio: Loading started');
@@ -79,20 +104,51 @@ function initializePlayer() {
             console.warn('Native HLS error while authenticated; downgrading to anonymous bed');
             isAuthenticated = false;
             checkAuthStatus();
+            reportQualityEvent('downgrade', { to: 'hls-bed', reason: 'native-hls-error' });
+            if (window.AetherQuality) {
+                AetherQuality.setMode('hls-bed');
+            }
             audioPlayer.src = HLS_BED_URL;
             playCurrent();
+            // NOTE (aether-fm-bst7 scope): deliberately NOT scheduling the
+            // climb-back timer here. Unlike the hls.js rung there is no
+            // MANIFEST_PARSED-equivalent signal on this branch to detect a
+            // successful climb-back and stop the timer, so a periodic retry
+            // here would keep reassigning audioPlayer.src every ~25s even
+            // after a successful recovery, glitching otherwise-healthy
+            // playback. Out of scope per the brief (native-HLS core behavior
+            // unchanged); the listener falls back to a manual Stop/Start to
+            // pick the session manifest back up on this rung.
         }
     });
 }
 
 // startPlayback wires the right engine for the current auth state and plays.
+// This is the single "fresh listen" entry point (called once per Start
+// Listening click, never from a retry/climb-back), so it is where resilience
+// and quality-telemetry state gets zeroed for the new listening session.
 function startPlayback() {
+    sessionRetryCount = 0;
+    clearSessionRetryTimer();
+    stopClimbBack();
+    wasOnSessionPath = false;
+    userWantsPlayback = true;
+    if (window.AetherQuality) {
+        AetherQuality.reset();
+    }
+
     const url = manifestUrl();
     if (window.Hls && Hls.isSupported()) {
         startHlsJs(url);
     } else if (audioPlayer.canPlayType('application/vnd.apple.mpegurl')) {
         console.log('HLS: native playback', url);
         playbackMode = 'hls';
+        if (url === HLS_SESSION_URL) {
+            wasOnSessionPath = true;
+        }
+        if (window.AetherQuality) {
+            AetherQuality.setMode(url === HLS_SESSION_URL ? 'hls-session' : 'hls-bed');
+        }
         audioPlayer.src = url;
         playCurrent();
     } else {
@@ -105,6 +161,9 @@ function startHlsJs(url) {
     playbackMode = 'hls';
     console.log('HLS: hls.js playback', url);
     mediaRecoveries = [];
+    if (url === HLS_SESSION_URL) {
+        wasOnSessionPath = true;
+    }
     hls = new Hls({
         // Credentials ONLY for the api host (spec section 3a): the public bed
         // host answers with Access-Control-Allow-Origin:* and browsers reject
@@ -120,12 +179,34 @@ function startHlsJs(url) {
         },
     });
     hls.on(Hls.Events.ERROR, onHlsError);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => playCurrent());
+    hls.on(Hls.Events.MANIFEST_PARSED, () => onManifestParsed(url));
+    if (window.AetherQuality) {
+        AetherQuality.attach(hls, Hls, url === HLS_SESSION_URL ? 'hls-session' : 'hls-bed');
+    }
     if (window.AetherBeacon && isAuthenticated) {
         AetherBeacon.attach(hls, Hls);
     }
     hls.loadSource(url);
     hls.attachMedia(audioPlayer);
+}
+
+// onManifestParsed fires once hls.js has successfully parsed the manifest it
+// was pointed at. Beyond the existing playCurrent() kickoff, a successful
+// parse of the SESSION manifest specifically is the signal that a retry
+// (handleSessionPlaylistFailure) or a climb-back (attemptClimbBack) worked:
+// clear the failure count and stop the climb-back timer so it does not keep
+// polling once the listener is back on their personalised stream.
+function onManifestParsed(url) {
+    playCurrent();
+    if (url !== HLS_SESSION_URL) {
+        return;
+    }
+    sessionRetryCount = 0;
+    if (climbBackTimer) {
+        console.info('Climb-back succeeded: resumed the per-session manifest');
+        reportQualityEvent('climb_back_success', {});
+    }
+    stopClimbBack();
 }
 
 // isPlaylistLoadFailure: manifest OR level details. In hls.js 1.5.x the initial
@@ -140,12 +221,15 @@ function isPlaylistLoadFailure(details) {
         details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT;
 }
 
-// onHlsError implements the recovery ladder (spec section 5): non-fatal errors
-// retry inside hls.js; a 401/403 playlist failure while authenticated
-// downgrades to the anonymous bed (expired session); anything else fatal falls
-// to MP3. Media errors get the hls.js-sanctioned bounded recovery: one
-// recoverMediaError, then swapAudioCodec + recover, then MP3 - never an
-// unbounded recover loop.
+// onHlsError implements the recovery ladder (spec section 5, amended by
+// aether-fm-bst7): non-fatal errors retry inside hls.js; a session-manifest
+// playlist load failure while authenticated gets a bounded, backed-off retry
+// of the SAME session manifest (handleSessionPlaylistFailure) before falling
+// back to the anonymous bed - a genuinely expired session still ends up
+// there, a transient blip recovers without ever leaving the session path;
+// anything else fatal falls to MP3. Media errors get the hls.js-sanctioned
+// bounded recovery: one recoverMediaError, then swapAudioCodec + recover,
+// then MP3 - never an unbounded recover loop.
 let mediaRecoveries = [];  // timestamps of recent fatal media recoveries
 
 function onHlsError(_evt, data) {
@@ -153,14 +237,14 @@ function onHlsError(_evt, data) {
     console.warn('HLS fatal error:', data.type, data.details);
     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
         const status = data.response && data.response.code;
-        if (isAuthenticated && isPlaylistLoadFailure(data.details) &&
-            (status === 401 || status === 403)) {
-            // Expired/invalid session: the spec says bed, not MP3. Re-check
-            // auth so the login UI resyncs with reality.
-            console.warn('Session playlist rejected; downgrading to anonymous bed');
-            isAuthenticated = false;
-            checkAuthStatus();
-            startHlsJs(HLS_BED_URL);
+        if (isAuthenticated && isPlaylistLoadFailure(data.details)) {
+            // A session-manifest playlist load failure (any status - a
+            // network blip, a 5xx, a timeout, or a genuine 401/403) no
+            // longer downgrades immediately (aether-fm-bst7): retry the
+            // SAME session manifest a bounded number of times first, so a
+            // transient hiccup recovers on the session path instead of
+            // permanently stranding the listener on the bed.
+            handleSessionPlaylistFailure(data.details, status);
             return;
         }
         fallbackToMp3(data.details);
@@ -170,9 +254,11 @@ function onHlsError(_evt, data) {
         mediaRecoveries.push(now);
         if (mediaRecoveries.length === 1) {
             console.warn('Attempting hls.js media recovery');
+            reportQualityEvent('media_error_recovery', { attempt: 1 });
             hls.recoverMediaError();
         } else if (mediaRecoveries.length === 2) {
             console.warn('Media error persists; swapping audio codec and recovering');
+            reportQualityEvent('media_error_recovery', { attempt: 2, action: 'swap_codec' });
             hls.swapAudioCodec();
             hls.recoverMediaError();
         } else {
@@ -183,14 +269,152 @@ function onHlsError(_evt, data) {
     }
 }
 
+// handleSessionPlaylistFailure implements the bounded retry-before-downgrade
+// ladder for a session-manifest playlist load failure (aether-fm-bst7). A
+// single transient hiccup must not permanently strand an authenticated
+// listener on the bed, so the SAME session manifest is retried with backoff
+// before giving up. Only after the retries are exhausted do we fall back to
+// the bed - and even then auth is re-verified via checkAuthStatus() rather
+// than assumed dead, per the "never permanently poison isAuthenticated on a
+// transient" rule: a run of network failures is not proof the session
+// expired, only a confirmed rejection from the server is.
+function handleSessionPlaylistFailure(details, status) {
+    if (sessionRetryCount < SESSION_RETRY_LIMIT) {
+        const delay = SESSION_RETRY_DELAYS_MS[sessionRetryCount];
+        sessionRetryCount += 1;
+        console.warn(`Session playlist load failed (${details}, status ${status}); retry ${sessionRetryCount}/${SESSION_RETRY_LIMIT} in ${delay}ms`);
+        reportQualityEvent('session_retry', { attempt: sessionRetryCount, details, status });
+        clearSessionRetryTimer();
+        sessionRetryTimer = setTimeout(() => {
+            sessionRetryTimer = null;
+            // Re-check before actually retrying: playback may have been
+            // stopped, or auth may already be known-lost, while this retry
+            // was waiting out its backoff.
+            if (userWantsPlayback && isAuthenticated) {
+                startHlsJs(HLS_SESSION_URL);
+            }
+        }, delay);
+        return;
+    }
+
+    // Retries exhausted. Downgrade to the bed now so the listener keeps
+    // hearing something, and let checkAuthStatus (async, fire-and-forget -
+    // matches the original design) correct isAuthenticated/UI based on
+    // ground truth rather than assuming the retries prove the session dead.
+    console.warn(`Session playlist still failing after ${SESSION_RETRY_LIMIT} retries (${details}, status ${status}); downgrading to the anonymous bed`);
+    sessionRetryCount = 0;
+    reportQualityEvent('downgrade', { to: 'hls-bed', reason: 'session-retries-exhausted', details, status });
+    checkAuthStatus();
+    startHlsJs(HLS_BED_URL);
+    // The climb-back timer is what turns this from a one-way downgrade into
+    // a self-healing one: it keeps re-checking auth and re-attempting the
+    // session manifest for as long as the listener is (or may still be)
+    // authenticated and still wants to be listening.
+    scheduleClimbBack();
+}
+
+// clearSessionRetryTimer cancels a pending session-manifest retry, if any.
+function clearSessionRetryTimer() {
+    if (sessionRetryTimer) {
+        clearTimeout(sessionRetryTimer);
+        sessionRetryTimer = null;
+    }
+}
+
+// scheduleClimbBack starts the periodic recovery timer that re-attempts the
+// session manifest while the listener is stranded on the bed or MP3. Safe to
+// call repeatedly - it is a no-op once a timer is already running, so every
+// downgrade path can call it unconditionally without risking duplicate
+// intervals (and therefore duplicate hls.js instances) stacking up.
+function scheduleClimbBack() {
+    if (climbBackTimer) {
+        return;
+    }
+    console.info(`Climb-back scheduled: retrying the session manifest every ${CLIMB_BACK_INTERVAL_MS / 1000}s`);
+    climbBackTimer = setInterval(attemptClimbBack, CLIMB_BACK_INTERVAL_MS);
+}
+
+// stopClimbBack cancels the periodic recovery timer. Called on a successful
+// climb-back (onManifestParsed), on confirmed auth loss, and on a
+// user-initiated stop - the three ways "stop trying to climb back" happens.
+function stopClimbBack() {
+    if (climbBackTimer) {
+        clearInterval(climbBackTimer);
+        climbBackTimer = null;
+    }
+}
+
+// attemptClimbBack is the climb-back timer's tick handler (aether-fm-bst7,
+// the core fix): re-check auth from the server, and if the listener is still
+// authenticated and still wants to be listening, re-attempt the session
+// manifest through the normal startHlsJs path (which tears down the current
+// bed/mp3 engine first, so there is never more than one engine alive at
+// once). climbBackInFlight guards against a slow checkAuthStatus() call
+// overlapping with the next tick and firing two concurrent attempts.
+async function attemptClimbBack() {
+    if (climbBackInFlight) {
+        return;
+    }
+    if (!userWantsPlayback) {
+        stopClimbBack();
+        return;
+    }
+    climbBackInFlight = true;
+    try {
+        console.info('Climb-back: re-checking auth before retrying the session manifest');
+        await checkAuthStatus();
+        if (!userWantsPlayback) {
+            stopClimbBack();
+            return;
+        }
+        if (!isAuthenticated) {
+            console.info('Climb-back: auth confirmed lost; staying on the current fallback');
+            reportQualityEvent('climb_back_auth_lost', {});
+            stopClimbBack();
+            return;
+        }
+        console.info('Climb-back: attempting to resume the per-session manifest');
+        reportQualityEvent('climb_back_attempt', {});
+        startHlsJs(HLS_SESSION_URL);
+    } finally {
+        climbBackInFlight = false;
+    }
+}
+
+// reportQualityEvent forwards a structured resilience transition to the
+// AetherQuality collector (aether-fm-pynv) if it loaded successfully. Purely
+// optional and best-effort: every resilience decision above is made and
+// acted on identically whether or not quality.js is present.
+function reportQualityEvent(name, detail) {
+    if (window.AetherQuality && typeof AetherQuality.event === 'function') {
+        try {
+            AetherQuality.event(name, detail || {});
+        } catch (e) {
+            /* swallow: quality telemetry must never affect playback */
+        }
+    }
+}
+
 // fallbackToMp3 is the last resort: the legacy Icecast mount, the same player
 // behaviour the site had before HLS. Surfaced in the console and button text.
 function fallbackToMp3(reason) {
     console.warn(`Falling back to MP3 stream (${reason})`);
+    const previousMode = playbackMode;
     stopEngine();
     playbackMode = 'mp3';
     audioPlayer.src = STREAM_URL;
+    reportQualityEvent('downgrade', { to: 'mp3', from: previousMode, reason });
+    if (window.AetherQuality) {
+        AetherQuality.setMode('mp3');
+    }
     playCurrent();
+    // Same climb-back safety net as the bed downgrade (aether-fm-bst7): only
+    // worth polling if this listen ever touched the session manifest, so a
+    // never-authenticated anonymous listener on MP3 does not get a wasted
+    // recurring /auth/me poll. scheduleClimbBack() itself is idempotent.
+    if (wasOnSessionPath) {
+        scheduleClimbBack();
+    }
 }
 
 function playCurrent() {
@@ -205,8 +429,17 @@ function playCurrent() {
 
 // stopEngine tears down whichever engine is active without touching UI state.
 // The load() after removing src aborts any in-flight media fetch - without it
-// a stopped MP3 listener keeps the Icecast connection open.
+// a stopped MP3 listener keeps the Icecast connection open. It is also the
+// single teardown point every engine-start path (startHlsJs, fallbackToMp3,
+// a user-initiated stop) already routes through, so a pending session-retry
+// timeout is cancelled here centrally rather than at each call site - a new
+// engine (of any kind) about to start always supersedes it. The climb-back
+// INTERVAL is deliberately NOT cleared here: a climb-back attempt itself
+// calls startHlsJs() -> stopEngine() to tear down the bed/mp3 engine before
+// trying the session manifest, and clearing the interval here would cancel
+// the very recovery timer that is in the middle of using it.
 function stopEngine() {
+    clearSessionRetryTimer();
     if (hls) {
         hls.destroy();
         hls = null;
@@ -227,6 +460,16 @@ function togglePlayback() {
         console.log('Stopping playback');
         audioPlayer.pause();
         stopEngine();
+        // A user-initiated stop is the other place (besides a confirmed auth
+        // loss) that must cancel the climb-back timer and stop retrying -
+        // there is no "session" to climb back to once the listener has
+        // pressed Stop.
+        stopClimbBack();
+        userWantsPlayback = false;
+        sessionRetryCount = 0;
+        if (window.AetherQuality) {
+            AetherQuality.stop();
+        }
         // Flip state here, not in the 'pause' event handler: stopEngine()'s
         // load() discards the queued pause event (HTML media load algorithm
         // drops pending media events), so relying on it leaves the button

@@ -129,9 +129,11 @@
     <!-- hls.js is VENDORED (pinned 1.5.13, SRI-verified against the upstream
          dist at vendoring time) rather than CDN-loaded: no third-party origin
          in the runtime path. beacon.js wires exact-completion beacons for
-         authenticated listeners (attached at runtime; no load-order coupling). -->
+         authenticated listeners; quality.js wires playback-quality telemetry
+         (aether-fm-pynv). Both attach at runtime; no load-order coupling. -->
     <script src="js/vendor/hls.min.js"></script>
     <script src="js/beacon.js"></script>
+    <script src="js/quality.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>
