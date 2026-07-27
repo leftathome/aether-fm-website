@@ -38,3 +38,5 @@ bd sync               # Sync with git
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
 
+
+For architecture and cross-repo documentation lookup, start at `ATLAS.md` (Aether FM documentation atlas; canonical copy in the parent repo at `docs/atlas/`).
