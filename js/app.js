@@ -499,6 +499,80 @@ function updatePlayButton() {
     btn.classList.toggle('playing', isPlaying);
 }
 
+// Compose the "album" line shown under the track on lock screens and in
+// notification shades: who is on, what the show is, the daypart, and the year we
+// are pretending it is. Live radio has no album, so the field is free for the
+// thing a listener actually wants to know - which is where in the fiction they
+// have landed.
+//
+// Kept SHORT on purpose. Lock screens truncate hard, so when the line does not
+// fit this sheds the show name first (the most expendable field when a DJ is
+// also named) and only trims from the end as a last resort. Real DJ names are
+// short enough that the realistic payloads never reach that fallback:
+//   "Reg Blank's Show - Afternoon Drive - 1996"   41 chars, fits
+//   "Cosmic Mimi - Alternative Radio - ..."       51 -> 31 by dropping the show
+function stationIdentity(data) {
+    const parts = [];
+
+    // dj_name is frequently already inside show_name ("Reg Blank" /
+    // "Reg Blank's Show"), and printing both reads as a stutter. Prefer the show
+    // when it already names the DJ, and fall back to the DJ when the show name
+    // is generic ("Alternative Radio").
+    const dj = (data.dj_name || '').trim();
+    const show = (data.show_name || '').trim();
+    if (show && dj && show.toLowerCase().includes(dj.toLowerCase())) {
+        parts.push(show);
+    } else if (show && dj) {
+        parts.push(`${dj} - ${show}`);
+    } else if (show || dj) {
+        parts.push(show || dj);
+    }
+
+    if (data.time_slot) {
+        parts.push(humanizeTimeSlot(data.time_slot));
+    }
+
+    // The fiction year, not the real one. fictional_date_iso is authoritative;
+    // fictional_date is a display string whose format could change.
+    const iso = data.fictional_date_iso || '';
+    const year = iso.slice(0, 4);
+    if (/^\d{4}$/.test(year)) {
+        parts.push(year);
+    }
+
+    const joined = parts.join(' \u00b7 ');
+    if (joined.length <= ALBUM_MAX_CHARS) {
+        return joined || 'Aether FM';
+    }
+
+    // Too long for a lock screen. Drop the SHOW first: when both a DJ and a show
+    // are present the show is the more expendable half, and the daypart and year
+    // are what actually locate a listener in the fiction. Only then fall back to
+    // trimming from the end.
+    if (dj && show && !show.toLowerCase().includes(dj.toLowerCase())) {
+        const withoutShow = [dj, ...parts.slice(1)].join(' \u00b7 ');
+        if (withoutShow.length <= ALBUM_MAX_CHARS) {
+            return withoutShow;
+        }
+    }
+    return joined.slice(0, ALBUM_MAX_CHARS - 1).trimEnd() + '\u2026';
+}
+
+// Lock screens and notification shades truncate hard, and where they cut is not
+// ours to choose. Composing to fit means the listener loses the least useful
+// field rather than a random mid-word slice.
+const ALBUM_MAX_CHARS = 44;
+
+// "afternoon_drive" -> "Afternoon Drive". The API sends the slug; only the
+// display layer should know about capitalisation.
+function humanizeTimeSlot(slot) {
+    return String(slot)
+        .split(/[_\s-]+/)
+        .filter(Boolean)
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+}
+
 // Publish the current track to the OS media controls: phone lock screen,
 // notification shade, smartwatch, car head unit.
 //
@@ -527,7 +601,7 @@ function updateMediaSession(data) {
         title = data.current_track.title;
     }
 
-    const album = data.dj_name ? `${data.dj_name} - ${data.show_name || 'Aether FM'}` : 'Aether FM';
+    const album = stationIdentity(data);
 
     try {
         navigator.mediaSession.metadata = new MediaMetadata({
