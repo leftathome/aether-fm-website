@@ -52,6 +52,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Update now playing every 30 seconds
     setInterval(fetchNowPlaying, 30000);
+
+    // OS media controls (lock screen / notification shade)
+    initMediaSessionControls();
 });
 
 function manifestUrl() {
@@ -496,6 +499,71 @@ function updatePlayButton() {
     btn.classList.toggle('playing', isPlaying);
 }
 
+// Publish the current track to the OS media controls: phone lock screen,
+// notification shade, smartwatch, car head unit.
+//
+// WHY THIS EXISTS SEPARATELY from the #track-info element above. That element is
+// the page's own display and has always worked. On a phone the listener is
+// usually NOT looking at the page - they are looking at the lock screen or the
+// notification shade, and those show nothing unless navigator.mediaSession is
+// set explicitly. A browser will not derive them from the audio stream, not even
+// when the stream carries ICY metadata (ours does: StreamTitle is present on the
+// MP3 mount). That is why the song appeared on desktop and not on mobile.
+//
+// Works across all three playback modes (hls-session, hls-bed, mp3) because it
+// is driven by the station-info poll, not by the audio engine.
+function updateMediaSession(data) {
+    if (!('mediaSession' in navigator)) {
+        return;                       // Safari < 15, older Firefox: harmless no-op
+    }
+
+    // Prefer the structured fields. Splitting current_song on " - " in the
+    // browser would mangle any title containing a dash, so the API does the
+    // split and sends null when it cannot be done safely.
+    let artist = 'Aether FM';
+    let title = data.current_song || '1990s Alternative Radio';
+    if (data.current_track && data.current_track.title) {
+        artist = data.current_track.artist;
+        title = data.current_track.title;
+    }
+
+    const album = data.dj_name ? `${data.dj_name} - ${data.show_name || 'Aether FM'}` : 'Aether FM';
+
+    try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: title,
+            artist: artist,
+            album: album
+            // No artwork: the site currently ships no station image, and naming
+            // files that do not exist would 404 on every 30s poll while showing
+            // nothing. Add an `artwork` array here once a station logo exists -
+            // 192x192 and 512x512 PNGs are what platforms ask for.
+        });
+    } catch (e) {
+        console.warn('MediaSession metadata rejected:', e);
+    }
+}
+
+// Wire the OS transport controls to the player. Without these the lock-screen
+// play/pause button does nothing on some platforms even when metadata shows.
+// This is idempotent and safe to call more than once.
+function initMediaSessionControls() {
+    if (!('mediaSession' in navigator)) {
+        return;
+    }
+    try {
+        navigator.mediaSession.setActionHandler('play', () => { if (!isPlaying) togglePlayback(); });
+        navigator.mediaSession.setActionHandler('pause', () => { if (isPlaying) togglePlayback(); });
+        // Live radio: seeking and track-skipping are meaningless, and leaving
+        // them unhandled makes the OS render dead buttons.
+        for (const action of ['seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'seekto']) {
+            try { navigator.mediaSession.setActionHandler(action, null); } catch (e) { /* unsupported action */ }
+        }
+    } catch (e) {
+        console.warn('MediaSession action handlers unavailable:', e);
+    }
+}
+
 async function fetchNowPlaying() {
     try {
         const response = await fetch(`${API_BASE}/station-info`);
@@ -544,6 +612,8 @@ async function fetchNowPlaying() {
                 trackEl.textContent = 'Aether FM - 1990s Alternative Radio';
             }
         }
+
+        updateMediaSession(data);
     } catch (error) {
         console.error('Error fetching station info:', error);
         const trackEl = document.getElementById('track-info');
