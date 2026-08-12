@@ -1,0 +1,66 @@
+# GitLab CI/CD Pipeline for the Aether FM website
+#
+# This project had no .gitlab-ci.yml and GitLab reports no pipelines for it at
+# all. It is a static site with no build step, which is exactly why it needs a
+# pipeline: nothing else stands between a typo and a dead player. There is no
+# compiler, no bundler and no test runner to notice that index.html points at a
+# file that no longer exists.
+#
+# Deliberately modest. Three jobs that can actually fail for a real reason,
+# rather than a scaffold of jobs that pass by printing "skipping".
+
+include:
+  - project: aether-fm/platform/ci-templates
+    ref: v1.3.1
+    file:
+      - /base.yml
+      - /security.yml
+
+stages:
+  - lint
+  - test
+
+variables:
+  KUBERNETES_NODE_SELECTOR_arch: "kubernetes.io/arch=amd64"
+
+# A public static site is the last place a credential should appear, and the
+# only thing that has ever guarded this repo is review.
+secret-detection:
+  extends: .secret-detection
+
+# node --check parses each file and reports syntax errors without executing it.
+# js/vendor is excluded: it is minified third-party code (hls.js) that we do not
+# edit, and a vendored bundle's style is not ours to gate.
+lint:js:
+  extends:
+    - .infra-retry
+    - .rules-default
+  stage: lint
+  image: node:22-alpine
+  script:
+    - |
+      status=0
+      for f in js/*.js; do
+        if node --check "$f"; then
+          echo "OK      $f"
+        else
+          echo "SYNTAX  $f"
+          status=1
+        fi
+      done
+      exit $status
+
+# Verifies every local src=/href= in the HTML resolves to a file that exists.
+# Without a build step this is the only thing that catches a renamed asset
+# before a browser 404s on it. The script exits non-zero on the first missing
+# reference; it was checked against a deliberately broken reference to confirm
+# it fails when it should, not merely that it passes today.
+test:asset-refs:
+  extends:
+    - .infra-retry
+    - .rules-default
+  stage: test
+  needs: []
+  image: alpine:3.20
+  script:
+    - sh scripts/check-asset-refs.sh
