@@ -244,6 +244,14 @@ header {
     margin-bottom: 0.5rem;
 }
 
+/* Stream timeline host (aether-fm-dt0y). The widget styles itself from
+   css/stream-timeline.css; this only fits it into the player card. */
+.stream-timeline-host {
+    margin: 0.75rem 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .track-info {
     font-size: 1.3rem;
     color: var(--text-primary);
@@ -550,6 +558,20 @@ footer a:hover {
 
     .controls {
         flex-direction: column;
+    }
+
+    /* Give the stream timeline (aether-fm-dt0y) the width on a phone: the
+       desktop card padding would leave its tracks ~150px wide. */
+    .container {
+        padding: 1rem;
+    }
+
+    .player-preview {
+        padding: 1.25rem 0.75rem;
+    }
+
+    .now-playing-section {
+        padding: 0.75rem 0.5rem;
     }
 
     .features {

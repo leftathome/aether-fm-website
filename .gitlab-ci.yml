@@ -64,3 +64,17 @@ test:asset-refs:
   image: alpine:3.20
   script:
     - sh scripts/check-asset-refs.sh
+
+# Unit tests for the stream timeline widget (aether-fm-dt0y): layout math,
+# chunk wrapping and overlap sub-lanes, against the stream-timeline/1 contract
+# fixture shared with stream-coordinator and the ops dashboard. node:test only,
+# zero dependencies - same image as lint:js.
+test:js:
+  extends:
+    - .infra-retry
+    - .rules-default
+  stage: test
+  needs: []
+  image: node:22-alpine
+  script:
+    - node --test tests/*.test.js

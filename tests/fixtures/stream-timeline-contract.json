@@ -1,0 +1,429 @@
+{
+  "schema": "stream-timeline-contract/1",
+  "note": "Shared contract fixture (aether-fm-dt0y). Canonical in aether-streaming-service services/stream-coordinator/tests/fixtures/; copied byte-for-byte into aether-ops-dashboard backend/tests/fixtures/ and aether-fm-website tests/fixtures/. Slots are station-local (America/Los_Angeles); 2026-12-05 is PST (UTC-8).",
+  "tz": "America/Los_Angeles",
+  "air_date": "2026-12-05",
+  "slots": [
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000001",
+      "start_time": "14:00:00",
+      "end_time": "14:00:30",
+      "slot_type": "station_id",
+      "content_reference": {
+        "title": "legal-id-formal"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000002",
+      "start_time": "14:00:30",
+      "end_time": "14:06:48",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Communards - Don't Leave Me This Way",
+        "artist_name": "Communards",
+        "track_title": "Don't Leave Me This Way"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000003",
+      "start_time": "14:06:48",
+      "end_time": "14:10:00",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Nirvana - About a Girl",
+        "artist_name": "Nirvana",
+        "track_title": "About a Girl"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000004",
+      "start_time": "14:10:00",
+      "end_time": "14:11:19",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Soundgarden - The Day I Tried to Live",
+        "artist_name": "Soundgarden",
+        "track_title": "The Day I Tried to Live"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000005",
+      "start_time": "14:11:19",
+      "end_time": "14:13:25",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Elastica - Connection",
+        "artist_name": "Elastica",
+        "track_title": "Connection"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000006",
+      "start_time": "14:13:25",
+      "end_time": "14:15:45",
+      "slot_type": "ad_break",
+      "content_reference": {
+        "title": "psa-designated-driver",
+        "asset_table": "ad_assets"
+      },
+      "advertiser": "Tower Records"
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000007",
+      "start_time": "14:15:40",
+      "end_time": "14:16:05",
+      "slot_type": "talk_break",
+      "content_reference": {
+        "title": "chloe-back-announce"
+      },
+      "dj_name": "Chloe",
+      "script_text": "That was Elastica, and here is Green Day with Welcome to Paradise, live from the Mission."
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000008",
+      "start_time": "14:15:45",
+      "end_time": "14:19:15",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Green Day - Welcome to Paradise",
+        "artist_name": "Green Day",
+        "track_title": "Welcome to Paradise"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000009",
+      "start_time": "14:19:15",
+      "end_time": "14:22:24",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Jesus Jones - Right Here, Right Now",
+        "artist_name": "Jesus Jones",
+        "track_title": "Right Here, Right Now"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000010",
+      "start_time": "14:22:24",
+      "end_time": "14:23:00",
+      "slot_type": "news",
+      "content_reference": {
+        "title": "weekend-street-fair-road-closures"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000011",
+      "start_time": "14:23:00",
+      "end_time": "14:25:24",
+      "slot_type": "ad_break",
+      "content_reference": {
+        "title": "taqueria-la-reina-mission-burritos",
+        "asset_table": "ad_assets"
+      },
+      "advertiser": "Taqueria La Reina"
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000012",
+      "start_time": "14:25:24",
+      "end_time": "14:32:31",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Fishbone - Sunless Saturday",
+        "artist_name": "Fishbone",
+        "track_title": "Sunless Saturday"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000013",
+      "start_time": "14:29:01",
+      "end_time": "14:32:31",
+      "slot_type": "scene_slot",
+      "content_reference": {
+        "title": "Scene Slot 1",
+        "overlay": {
+          "replaces": "music"
+        }
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000014",
+      "start_time": "14:32:31",
+      "end_time": "14:38:19",
+      "slot_type": "music_block",
+      "content_reference": {
+        "title": "Stone Roses - Love Spreads",
+        "artist_name": "Stone Roses",
+        "track_title": "Love Spreads"
+      }
+    },
+    {
+      "slot_id": "00000000-0000-0000-0000-000000000015",
+      "start_time": "14:38:19",
+      "end_time": "14:38:49",
+      "slot_type": "promo",
+      "content_reference": {
+        "title": "ticket-giveaway-today-five"
+      }
+    }
+  ],
+  "scene_events": [
+    {
+      "event_type": "scene_started",
+      "session_id": "s1",
+      "slot_id": "00000000-0000-0000-0000-000000000013",
+      "scene_id": "5f0c7a52-0000-0000-0000-000000000001",
+      "timestamp": "2026-12-05T22:29:03Z",
+      "variant": null
+    },
+    {
+      "event_type": "scene_completed",
+      "session_id": "s1",
+      "slot_id": "00000000-0000-0000-0000-000000000013",
+      "scene_id": "5f0c7a52-0000-0000-0000-000000000001",
+      "timestamp": "2026-12-05T22:32:30Z",
+      "variant": null
+    }
+  ],
+  "scene_titles": {
+    "5f0c7a52-0000-0000-0000-000000000001": "Meet the Station"
+  },
+  "window": {
+    "start": "2026-12-05T22:20:00Z",
+    "end": "2026-12-05T22:35:00Z"
+  },
+  "expected_planned": [
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000001",
+      "kind": "imaging",
+      "lane": "ads",
+      "start": "2026-12-05T22:00:00.000Z",
+      "end": "2026-12-05T22:00:30.000Z",
+      "label": "ID: Legal id formal",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "station_id"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000002",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:00:30.000Z",
+      "end": "2026-12-05T22:06:48.000Z",
+      "label": "Communards - Don't Leave Me This Way",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000003",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:06:48.000Z",
+      "end": "2026-12-05T22:10:00.000Z",
+      "label": "Nirvana - About a Girl",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000004",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:10:00.000Z",
+      "end": "2026-12-05T22:11:19.000Z",
+      "label": "Soundgarden - The Day I Tried to Live",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000005",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:11:19.000Z",
+      "end": "2026-12-05T22:13:25.000Z",
+      "label": "Elastica - Connection",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000006",
+      "kind": "spot",
+      "lane": "ads",
+      "start": "2026-12-05T22:13:25.000Z",
+      "end": "2026-12-05T22:15:45.000Z",
+      "label": "Ad: Tower Records",
+      "sublabel": "Psa designated driver",
+      "source": "planned",
+      "slot_type": "ad_break"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000007",
+      "kind": "dj",
+      "lane": "dj",
+      "start": "2026-12-05T22:15:40.000Z",
+      "end": "2026-12-05T22:16:05.000Z",
+      "label": "DJ: Chloe",
+      "sublabel": "That was Elastica, and here is Green Day with Welcome to...",
+      "source": "planned",
+      "slot_type": "talk_break"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000008",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:15:45.000Z",
+      "end": "2026-12-05T22:19:15.000Z",
+      "label": "Green Day - Welcome to Paradise",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000009",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:19:15.000Z",
+      "end": "2026-12-05T22:22:24.000Z",
+      "label": "Jesus Jones - Right Here, Right Now",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000010",
+      "kind": "news",
+      "lane": "dj",
+      "start": "2026-12-05T22:22:24.000Z",
+      "end": "2026-12-05T22:23:00.000Z",
+      "label": "News: Weekend street fair road closures",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "news"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000011",
+      "kind": "spot",
+      "lane": "ads",
+      "start": "2026-12-05T22:23:00.000Z",
+      "end": "2026-12-05T22:25:24.000Z",
+      "label": "Ad: Taqueria La Reina",
+      "sublabel": "Taqueria la reina mission burritos",
+      "source": "planned",
+      "slot_type": "ad_break"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000012",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:25:24.000Z",
+      "end": "2026-12-05T22:32:31.000Z",
+      "label": "Fishbone - Sunless Saturday",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000013",
+      "kind": "scene",
+      "lane": "scenes",
+      "start": "2026-12-05T22:29:01.000Z",
+      "end": "2026-12-05T22:32:31.000Z",
+      "label": "Scene: Scene Slot 1",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "scene_slot"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000014",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:32:31.000Z",
+      "end": "2026-12-05T22:38:19.000Z",
+      "label": "Stone Roses - Love Spreads",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000015",
+      "kind": "imaging",
+      "lane": "ads",
+      "start": "2026-12-05T22:38:19.000Z",
+      "end": "2026-12-05T22:38:49.000Z",
+      "label": "Promo: Ticket giveaway today five",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "promo"
+    }
+  ],
+  "expected_listener_window": [
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000009",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:19:15.000Z",
+      "end": "2026-12-05T22:22:24.000Z",
+      "label": "Jesus Jones - Right Here, Right Now",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000010",
+      "kind": "news",
+      "lane": "dj",
+      "start": "2026-12-05T22:22:24.000Z",
+      "end": "2026-12-05T22:23:00.000Z",
+      "label": "News: Weekend street fair road closures",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "news"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000011",
+      "kind": "spot",
+      "lane": "ads",
+      "start": "2026-12-05T22:23:00.000Z",
+      "end": "2026-12-05T22:25:24.000Z",
+      "label": "Ad: Taqueria La Reina",
+      "sublabel": "Taqueria la reina mission burritos",
+      "source": "planned",
+      "slot_type": "ad_break"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000012",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:25:24.000Z",
+      "end": "2026-12-05T22:29:03.000Z",
+      "label": "Fishbone - Sunless Saturday",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block",
+      "cut_by_scene": true
+    },
+    {
+      "id": "scene:s1:00000000-0000-0000-0000-000000000013:1796509743",
+      "kind": "scene",
+      "lane": "scenes",
+      "start": "2026-12-05T22:29:03.000Z",
+      "end": "2026-12-05T22:32:30.000Z",
+      "label": "Scene: Meet the Station",
+      "sublabel": null,
+      "source": "actual",
+      "slot_type": "scene_slot"
+    },
+    {
+      "id": "slot:00000000-0000-0000-0000-000000000014",
+      "kind": "song",
+      "lane": "music",
+      "start": "2026-12-05T22:32:31.000Z",
+      "end": "2026-12-05T22:38:19.000Z",
+      "label": "Stone Roses - Love Spreads",
+      "sublabel": null,
+      "source": "planned",
+      "slot_type": "music_block"
+    }
+  ]
+}

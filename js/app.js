@@ -55,6 +55,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // OS media controls (lock screen / notification shade)
     initMediaSessionControls();
+
+    // Stream timeline (aether-fm-dt0y): replaces the single Now Playing line.
+    initStreamTimeline();
 });
 
 function manifestUrl() {
@@ -694,6 +697,77 @@ async function fetchNowPlaying() {
         if (trackEl) {
             trackEl.textContent = 'Unable to load station info';
         }
+    }
+}
+
+// =============================================================================
+// Stream timeline (aether-fm-dt0y)
+// =============================================================================
+//
+// The last 15 minutes of the stream as NLE-style lanes (music, DJ, ads/imaging,
+// drop-in scenes). Items come from GET /timeline/recent, with the session cookie
+// so a logged-in listener also sees the scenes their own stream spliced. The
+// play-head sits at "now minus this listener's latency": the audio a listener
+// hears is behind the live edge by hls.js's buffer, so the timeline follows the
+// listener's ear, not the server's clock. Widget: js/stream-timeline.js.
+
+const TIMELINE_URL = `${API_BASE}/timeline/recent?minutes=15`;
+const TIMELINE_POLL_MS = 30000;
+let streamTimeline = null;
+
+function listenerLatencyMs() {
+    // hls.js reports the distance from the live edge in seconds once playing.
+    if (isPlaying && hls && typeof hls.latency === 'number' && isFinite(hls.latency)) {
+        return Math.max(0, hls.latency * 1000);
+    }
+    return 0;
+}
+
+function initStreamTimeline() {
+    const host = document.getElementById('stream-timeline');
+    if (!host || typeof StreamTimeline === 'undefined') {
+        return;                       // widget script missing: keep the caption only
+    }
+    try {
+        streamTimeline = StreamTimeline.create(host, {
+            ariaLabel: 'Stream timeline, last 15 minutes',
+            durationMs: 15 * 60 * 1000,
+            live: true,
+            latencyMs: listenerLatencyMs,
+            theme: 'dark',
+            timeZone: 'America/Los_Angeles',
+            emptyText: 'Loading the last 15 minutes...'
+        });
+    } catch (e) {
+        console.warn('Stream timeline unavailable:', e);
+        return;
+    }
+    // The widget's own "Now:" line (an aria-live region, following the
+    // listener's latency) replaces the old caption. #track-info is kept in the
+    // DOM, hidden, as the fallback if the widget ever fails to load.
+    const caption = document.getElementById('track-info');
+    if (caption) {
+        caption.hidden = true;
+    }
+    fetchTimeline();
+    setInterval(fetchTimeline, TIMELINE_POLL_MS);
+}
+
+async function fetchTimeline() {
+    if (!streamTimeline) {
+        return;
+    }
+    try {
+        const response = await fetch(TIMELINE_URL, { credentials: 'include' });
+        if (!response.ok) {
+            throw new Error(`timeline HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        streamTimeline.setItems(data.items || []);
+        streamTimeline.setStatus(data.items && data.items.length ? '' : 'Nothing logged for the last 15 minutes.');
+    } catch (error) {
+        console.error('Error fetching stream timeline:', error);
+        streamTimeline.setStatus('Timeline unavailable right now.');
     }
 }
 

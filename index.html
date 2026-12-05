@@ -6,6 +6,7 @@
     <title>Aether FM - Your Story. Your Station.</title>
     <meta name="description" content="Experience the 1990s alternative music scene through an interactive story. Stream authentic period music while your personal narrative unfolds.">
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/stream-timeline.css">
 </head>
 <body>
     <div class="container">
@@ -81,8 +82,13 @@
                         </div>
                     </div>
 
+                    <!-- Stream timeline (aether-fm-dt0y): the last 15 minutes of the
+                         stream as lanes on a time axis, replacing the single
+                         "Now Playing" line. #track-info is hidden once the widget
+                         loads and stays as the fallback caption if it cannot. -->
                     <div class="now-playing-section">
-                        <p class="now-playing-label">Now Playing</p>
+                        <p class="now-playing-label">On the Air - Last 15 Minutes</p>
+                        <div id="stream-timeline" class="stream-timeline-host"></div>
                         <p id="track-info" class="track-info">Connecting to stream...</p>
                     </div>
 
@@ -134,6 +140,7 @@
     <script src="js/vendor/hls.min.js"></script>
     <script src="js/beacon.js"></script>
     <script src="js/quality.js"></script>
+    <script src="js/stream-timeline.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>
