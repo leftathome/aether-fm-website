@@ -1,0 +1,10 @@
+# GitHub Pages (Jekyll) build settings.
+# Keep repo-only material off the public site: design docs, tests and their
+# fixtures, and CI helper scripts are for developers, not listeners.
+exclude:
+  - docs/
+  - tests/
+  - scripts/
+  - README.md
+  - AGENTS.md
+  - ATLAS.md

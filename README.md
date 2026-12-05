@@ -45,6 +45,22 @@ python -m http.server 8080
 # Then visit: http://localhost:8080
 ```
 
+## Stream timeline widget
+
+`js/stream-timeline.js` + `css/stream-timeline.css` draw the last 15 minutes of the
+stream as NLE-style lanes (music, DJ, ads/imaging, drop-in scenes) in place of the old
+Now Playing line, fed by `GET https://api.radioaether.org/timeline/recent`. This repo is
+the single source of truth for the widget; aether-ops-dashboard vendors a pinned copy.
+Design and data-source notes: `docs/2026-12-05-stream-timeline-design.md`.
+
+```bash
+node --test tests/*.test.js          # layout math, wrapping, overlap lanes (no deps)
+# fixture screenshots (desktop + phone), in the Playwright container:
+podman run --rm -v "$PWD":/site:Z -v /tmp/shots:/out:Z -w /site \
+    mcr.microsoft.com/playwright/python:v1.49.1-noble \
+    sh -c 'pip install -q playwright==1.49.1 && python tests/visual/screenshot_site.py /out'
+```
+
 ## Deployment
 
 1. Push to `main` branch
