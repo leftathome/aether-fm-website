@@ -170,7 +170,8 @@ function startHlsJs(url) {
     if (url === HLS_SESSION_URL) {
         wasOnSessionPath = true;
     }
-    hls = new Hls({
+    // Live-edge hold and skip-ahead (js/live-sync.js, aether-fm-ysrp).
+    hls = new Hls(Object.assign({}, AetherLiveSync.HLS_LIVE_CONFIG, {
         // Credentials ONLY for the api host (spec section 3a): the public bed
         // host answers with Access-Control-Allow-Origin:* and browsers reject
         // credentialed fetches there. Origin equality (not prefix) so a
@@ -183,7 +184,7 @@ function startHlsJs(url) {
                 xhr.withCredentials = false;
             }
         },
-    });
+    }));
     hls.on(Hls.Events.ERROR, onHlsError);
     hls.on(Hls.Events.MANIFEST_PARSED, () => onManifestParsed(url));
     if (window.AetherQuality) {
