@@ -749,6 +749,10 @@ function initStreamTimeline() {
     if (caption) {
         caption.hidden = true;
     }
+    // The "why this played" card (aether-fm-hmt6.5): click an aired song; logged-in listeners can flag it.
+    if (typeof WhyCard !== 'undefined') {
+        WhyCard.attach(host, { apiBase: API_BASE, isLoggedIn: () => isAuthenticated });
+    }
     fetchTimeline();
     setInterval(fetchTimeline, TIMELINE_POLL_MS);
 }
@@ -764,6 +768,9 @@ async function fetchTimeline() {
         }
         const data = await response.json();
         streamTimeline.setItems(data.items || []);
+        if (typeof WhyCard !== 'undefined') {
+            WhyCard.decorate(document.getElementById('stream-timeline'));
+        }
         streamTimeline.setStatus(data.items && data.items.length ? '' : 'Nothing logged for the last 15 minutes.');
     } catch (error) {
         console.error('Error fetching stream timeline:', error);
