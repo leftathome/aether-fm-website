@@ -56,6 +56,7 @@
     // just the currently-attached engine. reset() is the only thing that
     // zeroes it out (called by app.js at the start of a fresh listen).
     var state = freshState();
+    var currentHls = null; // the attached hls.js instance, for its playingDate (aether-fm-ysrp)
 
     function freshState() {
         return {
@@ -77,6 +78,19 @@
     // Reporting
     // ---------------------------------------------------------------------
 
+    // lagNow reads the lag only from a live hls.js engine: on the mp3 rung, or after the engine was
+    // destroyed, there is no playhead PDT to compare (null).
+    function lagNow() {
+        try {
+            if (state.mode === 'mp3' || !currentHls || !currentHls.media) {
+                return null;
+            }
+            return AetherLiveSync.lagBehindHeadMs(Date.now(), currentHls && currentHls.playingDate);
+        } catch (e) {
+            return null;
+        }
+    }
+
     // report POSTs the current cumulative snapshot. Swallows everything: a
     // 404 (endpoint not deployed yet), a network failure, or a thrown error
     // must never surface to the caller or the console-spam the listener.
@@ -94,6 +108,8 @@
             errors: state.errors,
             downgrades: state.downgrades,
             bitrate_bps: state.bitrateBps,
+            // aether-fm-ysrp: how far behind the stream head this player is (null without a PDT or hls.js)
+            lag_behind_head_ms: lagNow(),
             level: state.level,
             reason: reason,
             timestamp: new Date().toISOString(),
@@ -136,6 +152,7 @@
             return;
         }
         state.mode = mode || state.mode;
+        currentHls = hls;
 
         var loadStartTs = Date.now();
         var startupRecorded = false;
