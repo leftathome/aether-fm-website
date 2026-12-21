@@ -9,14 +9,22 @@ const fs = require('node:fs');
 const LS = require(path.join(__dirname, '..', 'js', 'live-sync.js'));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('hls.js holds 2 segments, skips ahead past 3, eases small drift at 5%', () => {
+test('hls.js holds 3 segments, skips ahead only past 6, eases small drift at 5%', () => {
     assert.deepEqual(LS.HLS_LIVE_CONFIG, {
-        liveSyncDurationCount: 2,
-        liveMaxLatencyDurationCount: 3,
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 6,
         maxLiveSyncPlaybackRate: 1.05,
     });
-    assert.ok(LS.HLS_LIVE_CONFIG.liveMaxLatencyDurationCount > LS.HLS_LIVE_CONFIG.liveSyncDurationCount,
-        'hls.js needs max latency above the sync point, or it never settles');
+});
+
+test('the skip point leaves room for the edge sawtooth (aether-fm-bcre)', () => {
+    // 12-21: with a 2-segment hold and a 3-segment skip point, the owner's player sat 16-24 s behind the head
+    // on 6 s segments and rebuffered/skipped about every 5 min. The live edge alone moves in whole segments
+    // and is published 1-7 s late, so the skip point must sit at least 3 segments past the hold.
+    const c = LS.HLS_LIVE_CONFIG;
+    assert.ok(c.liveSyncDurationCount >= 3, 'a hold under 3 segments drains on one late segment');
+    assert.ok(c.liveMaxLatencyDurationCount - c.liveSyncDurationCount >= 3,
+        'skip point too close to the hold: the player skips on ordinary jitter');
 });
 
 test('lag behind the stream head is now minus the playhead PDT', () => {
