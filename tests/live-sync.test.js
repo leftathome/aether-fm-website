@@ -9,12 +9,21 @@ const fs = require('node:fs');
 const LS = require(path.join(__dirname, '..', 'js', 'live-sync.js'));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('hls.js holds 3 segments, skips ahead only past 6, eases small drift at 5%', () => {
+test('hls.js holds 4 segments, skips ahead only past 7, jumps small holes, eases drift at 5%', () => {
     assert.deepEqual(LS.HLS_LIVE_CONFIG, {
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 6,
+        liveSyncDurationCount: 4,
+        liveMaxLatencyDurationCount: 7,
+        maxBufferHole: 0.5,
+        nudgeMaxRetry: 5,
         maxLiveSyncPlaybackRate: 1.05,
     });
+});
+
+test('the skip point stays inside the published window (aether-fm-bcre, owner 12-26)', () => {
+    // bed.m3u8 / the session playlist publish 10 segments (radio.liq segments=10, 6 s): a skip point at or past
+    // the window's oldest segments would seek back onto segments the server has already dropped.
+    const WINDOW_SEGMENTS = 10;
+    assert.ok(LS.HLS_LIVE_CONFIG.liveMaxLatencyDurationCount <= WINDOW_SEGMENTS - 3);
 });
 
 test('the skip point leaves room for the edge sawtooth (aether-fm-bcre)', () => {
