@@ -752,11 +752,13 @@ function initStreamTimeline() {
     }
     // The "why this played" card (aether-fm-hmt6.5): click an aired song; logged-in listeners can flag it.
     if (typeof WhyCard !== 'undefined') {
-        WhyCard.attach(host, { apiBase: API_BASE, isLoggedIn: () => isAuthenticated });
+        WhyCard.attach(host, { apiBase: API_BASE, isLoggedIn: () => isAuthenticated, ratingsOn: () => timelineRatings });
     }
     fetchTimeline();
     setInterval(fetchTimeline, TIMELINE_POLL_MS);
 }
+
+let timelineRatings = false;
 
 async function fetchTimeline() {
     if (!streamTimeline) {
@@ -769,8 +771,9 @@ async function fetchTimeline() {
         }
         const data = await response.json();
         streamTimeline.setItems(data.items || []);
+        timelineRatings = data.ratings === true; // aether-fm-hmt6.9: absent while the API has ratings off
         if (typeof WhyCard !== 'undefined') {
-            WhyCard.decorate(document.getElementById('stream-timeline'));
+            WhyCard.decorate(document.getElementById('stream-timeline'), timelineRatings);
         }
         streamTimeline.setStatus(data.items && data.items.length ? '' : 'Nothing logged for the last 15 minutes.');
     } catch (error) {
