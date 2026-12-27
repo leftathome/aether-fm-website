@@ -6,10 +6,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const AI_LINE = 'The station\'s DJs and other voices are AI-generated.';
-// Verbatim from the licence, stray quote and period included (higgs-model-LICENSE@108401 line 21).
+// The licence's 1.b.i(B) wording (higgs-model-LICENSE@108401 line 21), owner 12-27: stray '".' dropped, rest as written.
 const HIGGS_CREDIT = 'Built with Higgs Materials licensed from Boson AI USA, Inc., Copyright Boson AI USA, Inc., '
   + 'All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, '
-  + 'Copyright Meta Platforms, Inc., All Right Reserved". based on Meta Llama 3';
+  + 'Copyright Meta Platforms, Inc., All Right Reserved based on Meta Llama 3';
+const crypto = require('node:crypto');
+// The licence texts as read by higgs-ci (REPORT-9h51.1.md): Boson weights pin 10840182, meta-llama/llama3 @ a0940f9.
+const LICENCES = [
+  ['licences/boson-higgs-audio-2-community-license.txt',
+    '8b2e018eeb3967a4636ccc57528440b33c14dd6e02ad67571fc7759489dde9a0'],
+  ['licences/meta-llama-3-community-license.txt',
+    '4fa551d4f938f68b8c1e6afa9d28befb70e3f33f75d0753248d530364aeea40f'],
+];
+const raw = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const unescape = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+  .replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\s+/g, ' ');
 const between = (html, open, close) => {
   const i = html.indexOf(open);
@@ -26,5 +37,15 @@ for (const page of ['index.html', 'profile.html']) {
     const footer = between(read(page), '<footer>', '</footer>');
     assert.ok(footer.includes(AI_LINE), 'AI-voices line');
     assert.ok(footer.includes(HIGGS_CREDIT), 'Higgs credit');
+    assert.ok(between(footer, '<p class="voice-credit">', '</p>').includes('href="/licences.html"'), 'credit links the licences page');
+  });
+}
+
+for (const [file, sha] of LICENCES) {
+  test(`${file} is the exact licence text and licences.html shows it verbatim`, () => {
+    const text = raw(file);
+    assert.strictEqual(crypto.createHash('sha256').update(text).digest('hex'), sha);
+    const pres = [...raw('licences.html').matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((m) => unescape(m[1]));
+    assert.ok(pres.includes(text), 'verbatim in a <pre> block');
   });
 }
