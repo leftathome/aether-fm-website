@@ -44,8 +44,8 @@ for (const page of ['index.html', 'profile.html']) {
     assert.ok(footer.includes(AI_LINE), 'AI-voices line');
     assert.ok(footer.includes(HIGGS_CREDIT), 'Higgs credit');
     assert.ok(footer.includes(ABOUT_LINE), 'about summary line');
-    assert.ok(between(footer, '<p class="about-line">', '</p>').includes('href="/licences.html#about"'), 'summary links the about section');
-    assert.ok(between(footer, '<p class="voice-credit">', '</p>').includes('href="/licences.html"'), 'credit links the licences page');
+    assert.ok(between(footer, '<p class="about-line">', '</p>').includes('href="licences.html#about"'), 'summary links the about section');
+    assert.ok(between(footer, '<p class="voice-credit">', '</p>').includes('href="licences.html"'), 'credit links the licences page');
   });
 }
 
