@@ -1,0 +1,27 @@
+/* Story progress card (js/progress-card.js, aether-fm-21gb.6). */
+.pc-episode { margin: 1rem 0; }
+.pc-chart { list-style: none; margin: 0.5rem 0; padding: 0; counter-reset: pc-step; }
+.pc-node {
+    counter-increment: pc-step;
+    position: relative;
+    margin: 0 0 0.75rem 1.5rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid #888;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.05);
+}
+.pc-node::before { content: counter(pc-step); position: absolute; left: -1.5rem; font-weight: bold; }
+.pc-node + .pc-node::after {
+    content: "";
+    position: absolute;
+    left: -1px;
+    top: -0.75rem;
+    height: 0.75rem;
+    border-left: 3px dotted #888;
+}
+.pc-heard { border-left-color: #e91e63; }
+.pc-unheard { font-style: italic; opacity: 0.85; }
+.pc-after { display: block; font-size: 0.85em; opacity: 0.75; }
+.pc-reset { margin: 0.5rem 0; }
+.pc-confirm { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.pc-result:empty { display: none; }

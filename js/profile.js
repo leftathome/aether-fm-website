@@ -6,6 +6,10 @@ const API_BASE = 'https://api.radioaether.org';
 document.addEventListener('DOMContentLoaded', function() {
     checkAuth();
     setupEventListeners();
+    // Story progress (aether-fm-21gb.6): replaces the placeholder card only when the API answers 200.
+    if (window.ProgressCard) {
+        window.ProgressCard.attach(document.getElementById('progression-card'), { apiBase: API_BASE });
+    }
 });
 
 function setupEventListeners() {
