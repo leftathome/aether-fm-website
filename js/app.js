@@ -797,6 +797,7 @@ async function checkAuthStatus() {
             const user = await response.json();
             isAuthenticated = true;
             updateAuthUI(true, user);
+            attachRequestLine();
         } else {
             isAuthenticated = false;
             updateAuthUI(false);
@@ -806,6 +807,17 @@ async function checkAuthStatus() {
         isAuthenticated = false;
         updateAuthUI(false);
     }
+}
+
+// The request line box (aether-fm-tlm0.4), once per page: it stays hidden unless the API answers its consent call.
+let requestLineAttached = false;
+function attachRequestLine() {
+    const host = document.getElementById('request-line');
+    if (requestLineAttached || !host || typeof RequestLine === 'undefined') {
+        return;
+    }
+    requestLineAttached = true;
+    RequestLine.attach(host, { apiBase: API_BASE });
 }
 
 function updateAuthUI(loggedIn, user = null) {
