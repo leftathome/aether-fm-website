@@ -11,6 +11,12 @@ const HIGGS_CREDIT = 'Built with Higgs Materials licensed from Boson AI USA, Inc
   + 'All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, '
   + 'Copyright Meta Platforms, Inc., All Right Reserved based on Meta Llama 3';
 const crypto = require('node:crypto');
+// Owner 12-27, built from his words; his last sentence kept as he wrote it (first letter capitalised).
+const ABOUT = 'Aether FM is designed to use AI-generated content "just in time", so that a small team of people can '
+  + 'craft and maintain a 24/7 station that doesn\'t require actual 24/7 staffing. In order for the environmental '
+  + 'storytelling part of the experiment to work, the environment has to work.';
+const ABOUT_LINE = 'Aether FM uses AI-generated content "just in time", so a small team of people can craft and '
+  + 'maintain a 24/7 station.';
 // The licence texts as read by higgs-ci (REPORT-9h51.1.md): Boson weights pin 10840182, meta-llama/llama3 @ a0940f9.
 const LICENCES = [
   ['licences/boson-higgs-audio-2-community-license.txt',
@@ -37,6 +43,8 @@ for (const page of ['index.html', 'profile.html']) {
     const footer = between(read(page), '<footer>', '</footer>');
     assert.ok(footer.includes(AI_LINE), 'AI-voices line');
     assert.ok(footer.includes(HIGGS_CREDIT), 'Higgs credit');
+    assert.ok(footer.includes(ABOUT_LINE), 'about summary line');
+    assert.ok(between(footer, '<p class="about-line">', '</p>').includes('href="/licences.html#about"'), 'summary links the about section');
     assert.ok(between(footer, '<p class="voice-credit">', '</p>').includes('href="/licences.html"'), 'credit links the licences page');
   });
 }
@@ -49,3 +57,9 @@ for (const [file, sha] of LICENCES) {
     assert.ok(pres.includes(text), 'verbatim in a <pre> block');
   });
 }
+
+test('licences.html opens with the About the station paragraph', () => {
+  const about = between(read('licences.html'), '<section id="about">', '</section>');
+  assert.ok(about.includes('<h2>About the station</h2>'));
+  assert.ok(about.includes(ABOUT));
+});
