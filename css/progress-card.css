@@ -23,5 +23,6 @@
 .pc-unheard { font-style: italic; opacity: 0.85; }
 .pc-after { display: block; font-size: 0.85em; opacity: 0.75; }
 .pc-reset { margin: 0.5rem 0; }
+.pc-confirm[hidden], .pc-reset-ask[hidden] { display: none; }
 .pc-confirm { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .pc-result:empty { display: none; }

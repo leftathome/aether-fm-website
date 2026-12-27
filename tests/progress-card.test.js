@@ -16,6 +16,7 @@ function makeDoc() {
     doc.createElement = (tag) => ({
         tagName: tag.toUpperCase(), ownerDocument: doc, children: [], className: '', attrs: {}, listeners: {},
         disabled: false, hidden: false, type: '', _text: '',
+        focus() { doc.activeElement = this; },
         appendChild(c) { this.children.push(c); return c; },
         setAttribute(k, v) { this.attrs[k] = v; },
         addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
@@ -118,7 +119,9 @@ test('reset all asks first, then POSTs JSON with the cookie and redraws', async 
     assert.equal(api.calls[0].credentials, 'include');
     assert.equal(api.calls[0].headers['Content-Type'], 'application/json');
     assert.equal(gets, 2, 'redrawn after the reset');
-    assert.match(one(host, 'pc-result').textContent, /forgotten/);
+    assert.match(one(host, 'pc-result').textContent, /Your progress is reset/);
+    assert.equal(host.ownerDocument.activeElement, one(host, 'pc-result'), 'focus moves to the result after the redraw');
+    assert.equal(one(host, 'pc-result').attrs.tabindex, '-1');
     assert.equal(all(host, 'pc-heard').length, 0);
 });
 
@@ -130,12 +133,20 @@ test('reset one episode sends its id; cancel sends nothing; a busy answer says t
     one(ep0, 'pc-reset-ask').fire('click');
     one(ep0, 'pc-confirm-no').fire('click');
     assert.equal(api.calls.filter((c) => c.key === 'POST /reset').length, 0);
+    assert.equal(host.ownerDocument.activeElement, one(ep0, 'pc-reset-ask'), 'cancel returns focus to its button');
     one(ep0, 'pc-reset-ask').fire('click');
     one(ep0, 'pc-confirm-yes').fire('click');
     await tick();
     const post = api.calls.find((c) => c.key === 'POST /reset');
     assert.deepEqual(post.body, { scope: 'episode', episode: 'episode-zero' });
     assert.match(one(host, 'pc-result').textContent, /try again/);
+});
+
+test('a 200 with a body that is not JSON leaves the placeholder', async () => {
+    const host = placeholderHost();
+    const fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('bad')) });
+    assert.equal(await PC.attach(host, { apiBase: API, fetch }), null);
+    assert.match(host.textContent, /coming soon/);
 });
 
 test('helpers', () => {
@@ -151,4 +162,6 @@ test('the profile page loads the card script before profile.js and gives the car
     assert.match(html, /id="progression-card"/);
     assert.match(fs.readFileSync(path.join(ROOT, 'js', 'profile.js'), 'utf8'), /ProgressCard\.attach\(document\.getElementById\('progression-card'\)/);
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'js', 'progress-card.js'), 'utf8'), /\.innerHTML/);
+    // display:flex on .pc-confirm would override the hidden attribute (seen in the 12-27 screenshots).
+    assert.match(fs.readFileSync(path.join(ROOT, 'css', 'progress-card.css'), 'utf8'), /\.pc-confirm\[hidden\][^{]*\{\s*display:\s*none/);
 });

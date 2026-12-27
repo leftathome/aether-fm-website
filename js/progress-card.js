@@ -38,7 +38,7 @@
 
     function resetResultText(status) {
         if (status === 200) {
-            return 'Done. That progress is forgotten; the story picks up from there next time you listen.';
+            return 'Done. Your progress is reset.';
         }
         if (status === 503) {
             return 'The station is busy. Please try again in a moment.';
@@ -85,6 +85,7 @@
         var doFetch = opts.fetch || function (u, o) { return fetch(u, o); };
         var result = el(doc, 'p', 'pc-result');
         result.setAttribute('aria-live', 'polite');
+        result.setAttribute('tabindex', '-1'); // focus lands here after a reset redraws the card
 
         // A reset button that first asks; the confirm and cancel are real buttons.
         function resetControl(label, scope, episode) {
@@ -102,7 +103,7 @@
             no.type = 'button';
             [question, yes, no].forEach(function (n) { confirmRow.appendChild(n); });
             ask.addEventListener('click', function () { confirmRow.hidden = false; ask.hidden = true; });
-            no.addEventListener('click', function () { confirmRow.hidden = true; ask.hidden = false; });
+            no.addEventListener('click', function () { confirmRow.hidden = true; ask.hidden = false; ask.focus(); });
             yes.addEventListener('click', function () {
                 yes.disabled = true;
                 var body = scope === 'all' ? { scope: 'all' } : { scope: 'episode', episode: episode };
@@ -114,7 +115,8 @@
                 }).then(function (r) {
                     result.textContent = resetResultText(r.status);
                     if (r.status === 200) {
-                        return load();
+                        // The redraw removes the focused button: put focus on the result line.
+                        return load().then(function () { result.focus(); });
                     }
                     yes.disabled = false;
                     return null;
@@ -167,7 +169,7 @@
                 return r.json().then(function (view) {
                     render(view);
                     return view;
-                });
+                }).catch(function () { return null; }); // a 200 with a bad body: the placeholder stays
             }, function () { return null; });
         }
 
