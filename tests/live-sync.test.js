@@ -58,7 +58,7 @@ test('wired: the quality report carries lag_behind_head_ms from the playhead', (
 // aether-fm-uq5v (owner 12-28): skip ahead only in an ad break, never under music, DJ talk or a scene.
 const T0 = Date.parse('2026-12-28T12:00:00Z');
 const at = (s) => new Date(T0 + s * 1000).toISOString();
-const item = (kind, s, e) => ({ kind, start: at(s), end: at(e), source: 'actual' });
+const item = (kind, s, e) => ({ kind, label: kind + '@' + s, start: at(s), end: at(e), source: 'actual' });
 // timeline: song 0-200, spot 200-230, imaging 230-235, song 235-400
 const ITEMS = [item('song', 0, 200), item('spot', 200, 230), item('imaging', 230, 235), item('song', 235, 400)];
 const now = (s) => T0 + s * 1000;
@@ -123,4 +123,37 @@ test('wired (uq5v): app.js runs decideSkip on the hls.js playhead with the timel
 
 test('uq5v: no skip when the sync point is not ahead of the playhead', () => {
     assert.equal(LS.decideSkip(now(205), 60000, now(200), ITEMS), null);
+});
+
+// Now playing follows the playhead (owner 12-28): an item shows when the playhead crosses its start, not when
+// the server publishes it.
+test('now playing: an item the server has published but the playhead has not reached is not shown', () => {
+    const items = [item('song', 0, 200), item('news', 200, 216), item('song', 216, 400)];
+    assert.equal(LS.nowPlayingAt(items, now(199.5)), items[0].label);
+    assert.equal(LS.nowPlayingAt(items, now(200)), items[1].label, 'the playhead crossed the news start');
+    assert.equal(LS.nowPlayingAt(items, now(215.9)), items[1].label);
+    assert.equal(LS.nowPlayingAt(items, now(216)), items[2].label);
+});
+
+test('now playing: the song wins over DJ talk under it; planned slots and gaps show nothing', () => {
+    const items = [Object.assign(item('song', 0, 200), { label: 'A - Song' }), Object.assign(item('dj', 0, 20), { label: 'DJ: Song ID' })];
+    assert.equal(LS.nowPlayingAt(items, now(10)), 'A - Song');
+    assert.equal(LS.nowPlayingAt([{ kind: 'song', label: 'P', start: at(0), end: at(10), source: 'planned' }], now(5)), null);
+    assert.equal(LS.nowPlayingAt(items, now(500)), null);
+    assert.equal(LS.nowPlayingAt(items, null), null);
+});
+
+test('playhead PDT: hls.js playingDate, else native getStartDate + currentTime, else null', () => {
+    assert.equal(LS.playheadMs({ playingDate: new Date(now(5)) }, null), now(5));
+    const audio = { currentTime: 12.5, getStartDate: () => new Date(now(0)) };
+    assert.equal(LS.playheadMs(null, audio), now(12.5));
+    assert.equal(LS.playheadMs(null, { currentTime: 3, getStartDate: () => new Date(NaN) }), null);
+    assert.equal(LS.playheadMs({ playingDate: null }, { currentTime: 3 }), null);
+});
+
+test('wired (now playing): the timeline, the caption and the media session all read the playhead PDT', () => {
+    const app = read('js/app.js');
+    assert.match(app, /const ph = isPlaying \? AetherLiveSync\.playheadMs\(hls, audioPlayer\) : null;/, 'timeline playhead');
+    assert.match(app, /AetherLiveSync\.nowPlayingAt\(timelineItems, AetherLiveSync\.playheadMs\(hls, audioPlayer\)\)/);
+    assert.match(app, /setInterval\(refreshNowPlaying, 1000\)/);
 });

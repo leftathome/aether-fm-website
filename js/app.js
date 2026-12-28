@@ -604,6 +604,12 @@ function updateMediaSession(data) {
         artist = data.current_track.artist;
         title = data.current_track.title;
     }
+    // Owner 12-28: what the listener hears at the playhead wins over the server's on-air item.
+    const heard = playheadLabel();
+    if (heard) {
+        artist = 'Aether FM';
+        title = heard;
+    }
 
     const album = stationIdentity(data);
 
@@ -642,6 +648,29 @@ function initMediaSessionControls() {
     }
 }
 
+// playheadLabel: the timeline item at the playhead's PDT, or null (no PDT yet, or nothing logged there).
+function playheadLabel() {
+    return AetherLiveSync.nowPlayingAt(timelineItems, AetherLiveSync.playheadMs(hls, audioPlayer));
+}
+
+let lastStationInfo = null;
+let lastHeard = null;
+
+// refreshNowPlaying: re-label the caption and the OS media controls when the playhead crosses into a new item.
+function refreshNowPlaying() {
+    const heard = playheadLabel();
+    if (!heard || heard === lastHeard || !lastStationInfo) {
+        return;
+    }
+    lastHeard = heard;
+    const trackEl = document.getElementById('track-info');
+    if (trackEl) {
+        trackEl.textContent = heard;
+    }
+    updateMediaSession(lastStationInfo);
+}
+setInterval(refreshNowPlaying, 1000);
+
 async function fetchNowPlaying() {
     try {
         const response = await fetch(`${API_BASE}/station-info`);
@@ -651,6 +680,7 @@ async function fetchNowPlaying() {
 
         const data = await response.json();
         console.log('Station info:', data);
+        lastStationInfo = data;
 
         // Update fictional date
         const dateEl = document.getElementById('fictional-date');
@@ -681,7 +711,9 @@ async function fetchNowPlaying() {
         // structured shape a future API version may send.
         const trackEl = document.getElementById('track-info');
         if (trackEl) {
-            if (data.current_track && data.current_track.title) {
+            if (playheadLabel()) {
+                trackEl.textContent = playheadLabel();
+            } else if (data.current_track && data.current_track.title) {
                 const track = data.current_track;
                 trackEl.textContent = `${track.artist} - ${track.title}`;
             } else if (data.current_song) {
@@ -717,7 +749,12 @@ const TIMELINE_POLL_MS = 30000;
 let streamTimeline = null;
 
 function listenerLatencyMs() {
-    // hls.js reports the distance from the live edge in seconds once playing.
+    // Owner 12-28: the timeline follows the playhead's PDT (now - PDT), not the newest segment.
+    const ph = isPlaying ? AetherLiveSync.playheadMs(hls, audioPlayer) : null;
+    if (ph !== null) {
+        return Math.max(0, Date.now() - ph);
+    }
+    // No PDT yet: hls.js's distance from the live edge, in seconds.
     if (isPlaying && hls && typeof hls.latency === 'number' && isFinite(hls.latency)) {
         return Math.max(0, hls.latency * 1000);
     }

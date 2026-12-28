@@ -66,7 +66,7 @@
             var s = Date.parse(it.start);
             var e = Date.parse(it.end);
             if (it.source !== 'planned' && !isNaN(s) && !isNaN(e) && e > s) {
-                out.push({ kind: it.kind || 'song', startMs: s, endMs: e });
+                out.push({ kind: it.kind || 'song', label: it.label, startMs: s, endMs: e });
             }
         });
         return out;
@@ -106,5 +106,39 @@
         return null;
     }
 
-    return { HLS_LIVE_CONFIG: HLS_LIVE_CONFIG, lagBehindHeadMs: lagBehindHeadMs, SKIP: SKIP, decideSkip: decideSkip };
+    // playheadMs: wall-clock ms (the PDT) of what the listener hears now, or null when the stream gives no PDT.
+    // hls.js: playingDate. Native HLS (Safari): getStartDate() + currentTime.
+    function playheadMs(hls, audio) {
+        if (hls && hls.playingDate && !isNaN(hls.playingDate.getTime())) {
+            return hls.playingDate.getTime();
+        }
+        if (audio && typeof audio.getStartDate === 'function') {
+            var d = audio.getStartDate();
+            if (d && !isNaN(d.getTime()) && d.getTime() > 0) {
+                return d.getTime() + audio.currentTime * 1000;
+            }
+        }
+        return null;
+    }
+
+    // nowPlayingAt: the label of the aired item at the playhead (a song wins over DJ talk under it), or null.
+    // Owner 12-28: now playing follows the playhead, not the newest segment the server has published.
+    function nowPlayingAt(items, ph) {
+        if (ph === null || ph === undefined || !isFinite(ph)) {
+            return null;
+        }
+        var here = aired(items).filter(function (it) { return it.startMs <= ph && ph < it.endMs && it.label; });
+        var song = here.filter(function (it) { return it.kind === 'song'; })[0];
+        var pick = song || here[here.length - 1];
+        return pick ? pick.label : null;
+    }
+
+    return {
+        HLS_LIVE_CONFIG: HLS_LIVE_CONFIG,
+        lagBehindHeadMs: lagBehindHeadMs,
+        SKIP: SKIP,
+        decideSkip: decideSkip,
+        playheadMs: playheadMs,
+        nowPlayingAt: nowPlayingAt,
+    };
 });
