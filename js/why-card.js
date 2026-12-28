@@ -3,6 +3,8 @@
 // Click an aired song on the stream timeline: the card (GET /timeline/item/{play_id}/why) opens under it with
 // plain-words sentences and, for a logged-in listener, a small form to flag it ("this should not have played").
 // A logged-out listener sees the card and no button. Story scenes are never clickable.
+// Thumbs up (aether-fm-hmt6.9): only while the API says ratings are on (/timeline/recent carries ratings: true).
+// Then DJ lines, news and spots open a card too, and a logged-in listener gets a thumbs-up toggle on every card.
 //
 // Classic script (no modules, no build), like stream-timeline.js: window.WhyCard in the browser, module.exports in
 // Node tests. The pure functions have no DOM access. All text is written with textContent, never innerHTML.
@@ -38,10 +40,32 @@
         return UUID.test(id) ? id : null;
     }
 
-    // An aired song only: the class string is the widget's own (stl-k-<kind> stl-s-<source>).
-    function isCardItem(itemId, className) {
+    var VOICE_KINDS = ['dj', 'news', 'spot', 'imaging'];
+
+    // An aired song; with ratings on, an aired DJ line, news item or spot too. Never a scene or a planned slot.
+    // The class string is the widget's own (stl-k-<kind> stl-s-<source>).
+    function isCardItem(itemId, className, ratingsOn) {
         var cls = ' ' + (className || '') + ' ';
-        return playIdOf(itemId) !== null && cls.indexOf(' stl-k-song ') >= 0 && cls.indexOf(' stl-s-actual ') >= 0;
+        if (playIdOf(itemId) === null || cls.indexOf(' stl-s-actual ') < 0) {
+            return false;
+        }
+        if (cls.indexOf(' stl-k-song ') >= 0) {
+            return true;
+        }
+        return !!ratingsOn && VOICE_KINDS.some(function (k) { return cls.indexOf(' stl-k-' + k + ' ') >= 0; });
+    }
+
+    function upLine(count) {
+        if (!count || count < 1) {
+            return '';
+        }
+        return count + (count === 1 ? ' listener gave' : ' listeners gave') + ' this a thumbs up.';
+    }
+
+    // The toggle as the page shows it, from the listener's own vote ('up' or 'none').
+    function thumbView(value) {
+        var up = value === 'up';
+        return { pressed: up, label: up ? 'Thumbs up given (click to take it back)' : 'Thumbs up', next: up ? 'none' : 'up' };
     }
 
     function flagLine(count) {
@@ -57,6 +81,7 @@
         return {
             sentences: card.sentences || [],
             flagLine: flagLine(card.flags && card.flags.count),
+            upLine: upLine(card.ratings && card.ratings.up),
             canFlag: canFlag,
             kinds: canFlag ? KINDS.slice() : []
         };
@@ -100,6 +125,9 @@
         if (view.flagLine) {
             panel.appendChild(el(doc, 'p', 'why-flags', view.flagLine));
         }
+        var ups = el(doc, 'p', 'why-ups', view.upLine);
+        ups.hidden = !view.upLine;
+        panel.appendChild(ups);
         if (view.canFlag) {
             var form = el(doc, 'form', 'why-flag-form');
             var select = el(doc, 'select', 'why-flag-kind');
@@ -143,7 +171,10 @@
         panel.setAttribute('aria-label', 'Why this played');
         host.parentNode.insertBefore(panel, host.nextSibling);
 
+        var current = null; // the play id the panel shows now: a late answer for an older card is dropped
+
         function open(playId) {
+            current = playId;
             var url = opts.apiBase + '/timeline/item/' + playId + '/why';
             return doFetch(url, { credentials: 'include' })
                 .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('card HTTP ' + r.status)); })
@@ -161,11 +192,60 @@
                         }, function () { return flagResultText(0, {}); });
                     });
                     panel.hidden = false;
+                    if (opts.isLoggedIn() && ratingsOn()) {
+                        addThumb(playId);
+                    }
                 })
                 .catch(function () {
                     panel.textContent = 'The card is not available right now.';
                     panel.hidden = false;
                 });
+        }
+
+        function ratingsOn() {
+            return !!(opts.ratingsOn && opts.ratingsOn());
+        }
+
+        // GET the listener's own vote; any non-2xx (flag off, logged out) leaves the card without a button.
+        function addThumb(playId) {
+            var url = opts.apiBase + '/timeline/item/' + playId + '/rating';
+            return doFetch(url, { credentials: 'include' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (b) {
+                    if (!b || current !== playId) {
+                        return;
+                    }
+                    var button = el(doc, 'button', 'why-thumb');
+                    button.type = 'button';
+                    var show = function (value, up) {
+                        var v = thumbView(value);
+                        button.textContent = v.label;
+                        button.setAttribute('aria-pressed', v.pressed ? 'true' : 'false');
+                        button.setAttribute('data-next', v.next);
+                        var line = panel.querySelector('.why-ups');
+                        if (line && up !== undefined) {
+                            line.textContent = upLine(up);
+                            line.hidden = !line.textContent;
+                        }
+                    };
+                    show(b.value, b.ratings && b.ratings.up);
+                    button.addEventListener('click', function () {
+                        button.disabled = true;
+                        doFetch(url, {
+                            method: 'POST',
+                            credentials: 'include',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ value: button.getAttribute('data-next') })
+                        }).then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (res) {
+                                if (res) {
+                                    show(res.value, res.ratings && res.ratings.up);
+                                }
+                                button.disabled = false;
+                            }, function () { button.disabled = false; });
+                    });
+                    panel.appendChild(button);
+                }, function () {});
         }
 
         function clipOf(target) {
@@ -179,7 +259,7 @@
         }
         function activate(target) {
             var clip = clipOf(target);
-            if (clip && isCardItem(clip.getAttribute('data-id'), clip.className)) {
+            if (clip && isCardItem(clip.getAttribute('data-id'), clip.className, ratingsOn())) {
                 open(playIdOf(clip.getAttribute('data-id')));
             }
         }
@@ -194,11 +274,11 @@
     }
 
     // The widget redraws on every setItems: make the clickable clips reachable by keyboard each time.
-    function decorate(host) {
+    function decorate(host, ratingsOn) {
         var clips = host.querySelectorAll('[data-id]');
         for (var i = 0; i < clips.length; i++) {
             var c = clips[i];
-            if (isCardItem(c.getAttribute('data-id'), c.className)) {
+            if (isCardItem(c.getAttribute('data-id'), c.className, ratingsOn)) {
                 c.setAttribute('tabindex', '0');
                 c.setAttribute('role', 'button');
                 c.setAttribute('aria-label', 'Why this played: ' + (c.title || 'song'));
@@ -212,6 +292,8 @@
         isCardItem: isCardItem,
         flagLine: flagLine,
         viewOf: viewOf,
+        upLine: upLine,
+        thumbView: thumbView,
         flagResultText: flagResultText,
         attach: attach,
         decorate: decorate
