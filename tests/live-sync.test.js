@@ -9,13 +9,13 @@ const fs = require('node:fs');
 const LS = require(path.join(__dirname, '..', 'js', 'live-sync.js'));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('hls.js holds 4 segments, skips ahead only past 7, jumps small holes, eases drift at 5%', () => {
+test('hls.js holds 4 segments, skips ahead only past 7, jumps small holes, never plays faster than real time (owner 12-28: warble)', () => {
     assert.deepEqual(LS.HLS_LIVE_CONFIG, {
         liveSyncDurationCount: 4,
         liveMaxLatencyDurationCount: 7,
         maxBufferHole: 0.5,
         nudgeMaxRetry: 5,
-        maxLiveSyncPlaybackRate: 1.05,
+        maxLiveSyncPlaybackRate: 1,
     });
 });
 

@@ -10,7 +10,8 @@
 //   segments inside the 10-segment published window.
 // - maxBufferHole 0.5 (default 0.1) and nudgeMaxRetry 5 (default 3): a small gap between appended segments is
 //   jumped instead of stalling playback, and a stall is nudged past more times before hls.js gives up.
-// - maxLiveSyncPlaybackRate 1.05: small drift is eased out by playing up to 5% faster (default: never).
+// - maxLiveSyncPlaybackRate 1 (hls.js default): never play faster than real time. Owner, 12-28: the 1.05 catch-up
+//   (12-19) warbled, since the browser time-stretches to keep pitch. Drift is caught up only by the seek past 7.
 // aether-fm-bcre (12-21): 2 / 3 was too tight for 6 s segments. The edge moves a whole segment at a time and is
 // published 1-7 s late, so the owner's player sat at the skip point and rebuffered or skipped ~6 s about every
 // 5 min. 3 / 6 skips only after a real stall; the lag is ~20-25 s until shorter segments land.
@@ -37,7 +38,7 @@
         liveMaxLatencyDurationCount: 7,
         maxBufferHole: 0.5,
         nudgeMaxRetry: 5,
-        maxLiveSyncPlaybackRate: 1.05,
+        maxLiveSyncPlaybackRate: 1,
     };
 
     // lagBehindHeadMs: milliseconds between now and the EXT-X-PROGRAM-DATE-TIME at the playhead
