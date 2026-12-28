@@ -69,6 +69,7 @@
             fatalErrorCount: 0,
             errors: {},           // "<type>:<details>" -> count
             downgrades: {},       // event name (optionally ":<to>") -> count
+            liveSkips: {},        // aether-fm-uq5v: 'break' | 'ceiling' -> count of catch-up seeks
             bitrateBps: null,
             level: null,
         };
@@ -110,6 +111,7 @@
             bitrate_bps: state.bitrateBps,
             // aether-fm-ysrp: how far behind the stream head this player is (null without a PDT or hls.js)
             lag_behind_head_ms: lagNow(),
+            live_skips: state.liveSkips,
             level: state.level,
             reason: reason,
             timestamp: new Date().toISOString(),
@@ -271,6 +273,12 @@
         report('event:' + name);
     }
 
+    // liveSkip counts a catch-up seek by its reason (aether-fm-uq5v) and reports at once.
+    function liveSkip(reason) {
+        state.liveSkips[reason] = (state.liveSkips[reason] || 0) + 1;
+        report('live_skip:' + reason);
+    }
+
     // ---------------------------------------------------------------------
     // Session lifecycle
     // ---------------------------------------------------------------------
@@ -298,6 +306,7 @@
         attachMedia: attachMedia,
         setMode: setMode,
         event: recordEvent,
+        liveSkip: liveSkip,
         reset: reset,
         stop: stop,
     };
