@@ -9,10 +9,9 @@ const fs = require('node:fs');
 const LS = require(path.join(__dirname, '..', 'js', 'live-sync.js'));
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-test('hls.js holds 4 segments, skips ahead only past 7, jumps small holes, never plays faster than real time (owner 12-28: warble)', () => {
+test('hls.js holds 4 segments, never seeks on its own, jumps small holes, never plays fast (owner 12-28)', () => {
     assert.deepEqual(LS.HLS_LIVE_CONFIG, {
         liveSyncDurationCount: 4,
-        liveMaxLatencyDurationCount: 7,
         maxBufferHole: 0.5,
         nudgeMaxRetry: 5,
         maxLiveSyncPlaybackRate: 1,
@@ -23,7 +22,7 @@ test('the skip point stays inside the published window (aether-fm-bcre, owner 12
     // bed.m3u8 / the session playlist publish 10 segments (radio.liq segments=10, 6 s): a skip point at or past
     // the window's oldest segments would seek back onto segments the server has already dropped.
     const WINDOW_SEGMENTS = 10;
-    assert.ok(LS.HLS_LIVE_CONFIG.liveMaxLatencyDurationCount <= WINDOW_SEGMENTS - 3);
+    assert.ok(LS.SKIP.ceilingMs <= (WINDOW_SEGMENTS - 1) * 6000, 'ceiling must stay inside the 60 s window');
 });
 
 test('the skip point leaves room for the edge sawtooth (aether-fm-bcre)', () => {
@@ -32,7 +31,7 @@ test('the skip point leaves room for the edge sawtooth (aether-fm-bcre)', () => 
     // and is published 1-7 s late, so the skip point must sit at least 3 segments past the hold.
     const c = LS.HLS_LIVE_CONFIG;
     assert.ok(c.liveSyncDurationCount >= 3, 'a hold under 3 segments drains on one late segment');
-    assert.ok(c.liveMaxLatencyDurationCount - c.liveSyncDurationCount >= 3,
+    assert.ok(LS.SKIP.breakAfterMs / 6000 - c.liveSyncDurationCount >= 3,
         'skip point too close to the hold: the player skips on ordinary jitter');
 });
 
@@ -54,4 +53,74 @@ test('wired: the quality report carries lag_behind_head_ms from the playhead', (
     assert.match(q, /lag_behind_head_ms: lagNow\(\)/);
     assert.match(q, /AetherLiveSync\.lagBehindHeadMs\(Date\.now\(\), currentHls && currentHls\.playingDate\)/);
     assert.match(q, /currentHls = hls;/, 'attach keeps the engine it was given');
+});
+
+// aether-fm-uq5v (owner 12-28): skip ahead only in an ad break, never under music, DJ talk or a scene.
+const T0 = Date.parse('2026-12-28T12:00:00Z');
+const at = (s) => new Date(T0 + s * 1000).toISOString();
+const item = (kind, s, e) => ({ kind, start: at(s), end: at(e), source: 'actual' });
+// timeline: song 0-200, spot 200-230, imaging 230-235, song 235-400
+const ITEMS = [item('song', 0, 200), item('spot', 200, 230), item('imaging', 230, 235), item('song', 235, 400)];
+const now = (s) => T0 + s * 1000;
+// edge = now, sync point = 24 s (the 4-segment hold) behind it
+const ds = (n, ph, items) => LS.decideSkip(ph, n - ph, n - 24000, items);
+
+test('uq5v: no skip under 42 s behind, even in a break', () => {
+    assert.equal(ds(now(250), now(210), ITEMS), null);
+});
+
+test('uq5v: no skip in music, DJ talk or a scene until the ceiling', () => {
+    assert.equal(ds(now(150), now(100), ITEMS), null, 'song');
+    const dj = [item('song', 0, 200), item('dj', 90, 110)];
+    assert.equal(ds(now(150), now(100), dj), null, 'DJ over a song');
+    assert.equal(ds(now(150), now(100), [item('scene', 0, 200)]), null, 'scene');
+    assert.equal(ds(now(150), now(100), [item('dj', 0, 200)]), null, 'DJ talk alone');
+    assert.equal(ds(now(150), now(100), []), null, 'no timeline: no skip');
+});
+
+test('uq5v: in a break, skip to the first item after it when that is inside the sync point', () => {
+    const d = ds(now(262), now(212), ITEMS); // lag 50, sync point 238: song starts 235
+    assert.deepEqual(d, { targetMs: now(235), reason: 'break' });
+});
+
+test('uq5v: in a break whose end is not yet near, skip to the sync point if it is still in the break', () => {
+    const d = ds(now(250), now(202), ITEMS); // lag 48, sync point 226 inside the spot
+    assert.deepEqual(d, { targetMs: now(226), reason: 'break' });
+});
+
+test('uq5v: a break lands on the next item start, or on the sync point while still inside the break', () => {
+    // playhead 205, now 252: lag 47, sync point 228
+    const toDj = [item('spot', 200, 210), item('dj', 210, 300)];
+    assert.deepEqual(ds(now(252), now(205), toDj), { targetMs: now(210), reason: 'break' });
+    const long = [item('spot', 200, 230), item('song', 230, 400)];
+    assert.deepEqual(ds(now(252), now(205), long), { targetMs: now(228), reason: 'break' });
+});
+
+test('uq5v: a song under the spot (talk-over) blocks the skip; a song starting inside the break is the boundary', () => {
+    // playhead 205, now 252: lag 47, sync point 228
+    const under = [item('spot', 200, 230), item('song', 190, 400)];
+    assert.equal(ds(now(252), now(205), under), null, 'music under the playhead');
+    const over = [item('spot', 200, 230), item('song', 225, 400)];
+    assert.deepEqual(ds(now(252), now(205), over), { targetMs: now(225), reason: 'break' });
+});
+
+test('uq5v: past the 54 s ceiling, skip to the sync point wherever it is', () => {
+    assert.deepEqual(ds(now(160), now(100), ITEMS), { targetMs: now(136), reason: 'ceiling' });
+});
+
+test('uq5v: planned slots never count as aired', () => {
+    const planned = [{ kind: 'spot', start: at(200), end: at(230), source: 'planned' }];
+    assert.equal(ds(now(255), now(205), planned), null);
+});
+
+test('wired (uq5v): app.js runs decideSkip on the hls.js playhead with the timeline items and logs it', () => {
+    const app = read('js/app.js');
+    assert.match(app, /AetherLiveSync\.decideSkip\(ph, hls\.latency \* 1000, ph \+ \(hls\.liveSyncPosition - audioPlayer\.currentTime\) \* 1000, timelineItems\)/);
+    assert.match(app, /timelineItems = data\.items \|\| \[\];/);
+    assert.match(app, /setInterval\(liveSkipTick, AetherLiveSync\.SKIP\.checkMs\)/);
+    assert.match(read('js/quality.js'), /live_skips: state\.liveSkips/);
+});
+
+test('uq5v: no skip when the sync point is not ahead of the playhead', () => {
+    assert.equal(LS.decideSkip(now(205), 60000, now(200), ITEMS), null);
 });

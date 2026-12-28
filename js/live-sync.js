@@ -5,9 +5,8 @@
 // Owner, 12-26: short mid-song drops (a couple of seconds) on the web player: give it more buffer.
 // - liveSyncDurationCount 4: start and re-sync 4 segments (24 s) behind the live edge. hls.js can only buffer
 //   ahead up to the live edge, so this hold IS the forward buffer: 24 s instead of 18 s, +6 s behind live.
-// - liveMaxLatencyDurationCount 7: past 7 segments (42 s) behind, hls.js seeks back to the sync point. The
-//   listener loses those seconds of audio instead of drifting further behind (default: never). It stays 3
-//   segments inside the 10-segment published window.
+// - no liveMaxLatencyDurationCount (hls.js default: never seeks on its own for lag). Owner, 12-28: "skip ahead
+//   during commercial breaks but never while playing music". decideSkip below makes that call (aether-fm-uq5v).
 // - maxBufferHole 0.5 (default 0.1) and nudgeMaxRetry 5 (default 3): a small gap between appended segments is
 //   jumped instead of stalling playback, and a stall is nudged past more times before hls.js gives up.
 // - maxLiveSyncPlaybackRate 1 (hls.js default): never play faster than real time. Owner, 12-28: the 1.05 catch-up
@@ -35,7 +34,6 @@
 
     var HLS_LIVE_CONFIG = {
         liveSyncDurationCount: 4,
-        liveMaxLatencyDurationCount: 7,
         maxBufferHole: 0.5,
         nudgeMaxRetry: 5,
         maxLiveSyncPlaybackRate: 1,
@@ -51,5 +49,62 @@
         return nowMs - playingDate.getTime();
     }
 
-    return { HLS_LIVE_CONFIG: HLS_LIVE_CONFIG, lagBehindHeadMs: lagBehindHeadMs };
+    // aether-fm-uq5v. Lag here is hls.js's distance behind the LIVE EDGE (hls.latency), not now - PDT: the edge
+    // itself sits a segment or so behind wall clock. breakAfterMs: past this (7 segments), skip at the next ad
+    // break. ceilingMs: past this (9 segments), skip anyway: the playlists publish only 10 segments (60 s), and
+    // past that hls.js would jump on its own wherever the playhead is. The target is hls.js's liveSyncPosition.
+    var SKIP = {
+        checkMs: 2000,
+        breakAfterMs: 42000,
+        ceilingMs: 54000,
+        breakKinds: ['spot', 'imaging'],
+    };
+
+    function aired(items) {
+        var out = [];
+        (items || []).forEach(function (it) {
+            var s = Date.parse(it.start);
+            var e = Date.parse(it.end);
+            if (it.source !== 'planned' && !isNaN(s) && !isNaN(e) && e > s) {
+                out.push({ kind: it.kind || 'song', startMs: s, endMs: e });
+            }
+        });
+        return out;
+    }
+
+    // True when something airs at t and every item there is an ad or imaging (no song, DJ, news or scene).
+    function inBreak(list, t) {
+        var here = list.filter(function (it) { return it.startMs <= t && t < it.endMs; });
+        return here.length > 0 && here.every(function (it) { return SKIP.breakKinds.indexOf(it.kind) >= 0; });
+    }
+
+    // decideSkip: where to seek (wall-clock ms, as the PDT), or null to stay. playheadMs: PDT at the playhead;
+    // lagMs: behind the live edge; syncPoint: PDT at hls.js's sync position; items: /timeline/recent items.
+    //   lag 50 s, playhead in a spot, next song starts before the sync point: {targetMs: song start, reason: 'break'}
+    //   lag 50 s under a song: null. lag 60 s anywhere: {targetMs: syncPoint, reason: 'ceiling'}.
+    function decideSkip(playheadMs, lagMs, syncPoint, items) {
+        var lag = lagMs;
+        if (!(lag > SKIP.breakAfterMs) || !(syncPoint > playheadMs)) {
+            return null;
+        }
+        if (lag > SKIP.ceilingMs) {
+            return { targetMs: syncPoint, reason: 'ceiling' };
+        }
+        var list = aired(items);
+        if (!inBreak(list, playheadMs)) {
+            return null;
+        }
+        var next = list.filter(function (it) {
+            return it.startMs > playheadMs && SKIP.breakKinds.indexOf(it.kind) < 0;
+        }).sort(function (a, b) { return a.startMs - b.startMs; })[0];
+        if (next && next.startMs <= syncPoint) {
+            return { targetMs: next.startMs, reason: 'break' };
+        }
+        if (inBreak(list, syncPoint)) {
+            return { targetMs: syncPoint, reason: 'break' };
+        }
+        return null;
+    }
+
+    return { HLS_LIVE_CONFIG: HLS_LIVE_CONFIG, lagBehindHeadMs: lagBehindHeadMs, SKIP: SKIP, decideSkip: decideSkip };
 });

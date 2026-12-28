@@ -759,6 +759,30 @@ function initStreamTimeline() {
 }
 
 let timelineRatings = false;
+let timelineItems = []; // aether-fm-uq5v: aired items for the break-only catch-up
+
+// liveSkipTick (aether-fm-uq5v, owner 12-28): catch the player up only in an ad break, never under music,
+// DJ talk or a scene; past the 54 s ceiling it seeks anyway. js/live-sync.js decideSkip makes the call.
+function liveSkipTick() {
+    if (!hls || !hls.playingDate || audioPlayer.paused || !Number.isFinite(hls.liveSyncPosition)) {
+        return;
+    }
+    const ph = hls.playingDate.getTime();
+    const d = AetherLiveSync.decideSkip(ph, hls.latency * 1000, ph + (hls.liveSyncPosition - audioPlayer.currentTime) * 1000, timelineItems);
+    if (!d) {
+        return;
+    }
+    const jumpS = (d.targetMs - ph) / 1000;
+    if (jumpS <= 0) {
+        return;
+    }
+    console.log(`HLS: catch-up skip ${jumpS.toFixed(1)} s (${d.reason})`);
+    audioPlayer.currentTime += jumpS;
+    if (window.AetherQuality) {
+        AetherQuality.liveSkip(d.reason);
+    }
+}
+setInterval(liveSkipTick, AetherLiveSync.SKIP.checkMs);
 
 async function fetchTimeline() {
     if (!streamTimeline) {
@@ -770,6 +794,7 @@ async function fetchTimeline() {
             throw new Error(`timeline HTTP ${response.status}`);
         }
         const data = await response.json();
+        timelineItems = data.items || [];
         streamTimeline.setItems(data.items || []);
         timelineRatings = data.ratings === true; // aether-fm-hmt6.9: absent while the API has ratings off
         if (typeof WhyCard !== 'undefined') {
